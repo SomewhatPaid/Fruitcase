@@ -378,6 +378,8 @@ int main (int argc, char** argv)
             std::printf ("  param %3d %-28s = %s\n", i, plug->paramName (i).c_str(), plug->paramText (i).c_str());
     }
 
+    // After the state, as when a DAW connects it late, but before --param: a selector can only pick what's connected.
+    if (aux) { plug->sidechainConnected(); pump(); }
     for (auto [index, v] : paramValues)
     {
         plug->setParamNormalized (index, v);
@@ -523,7 +525,6 @@ int main (int argc, char** argv)
     }
 
     // Render: input (for effects) is a 220 Hz sine; generators get a C5 note at 0.25 s for 1 s, then release.
-    if (aux) plug->sidechainConnected(); // after the state, as when a DAW connects it late
     std::vector<float> L, R, inL (block), inR (block), outL (block), outR (block);
     double phase = 0.0;
     float peak = 0.0f;
