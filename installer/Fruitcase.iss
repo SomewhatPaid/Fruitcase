@@ -26,9 +26,9 @@ VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoDescription=Fruitcase Setup
 AppPublisher=Fruitcase
-AppPublisherURL=https://github.com/MauriceVanMental/Fruitcase
-AppSupportURL=https://github.com/MauriceVanMental/Fruitcase/issues
-AppUpdatesURL=https://github.com/MauriceVanMental/Fruitcase/releases
+AppPublisherURL=https://github.com/SomewhatPaid/Fruitcase
+AppSupportURL=https://github.com/SomewhatPaid/Fruitcase/issues
+AppUpdatesURL=https://github.com/SomewhatPaid/Fruitcase/releases
 ; The plugins go to the system VST3/CLAP folders; {app} only holds the uninstaller and docs.
 DefaultDirName={commonpf64}\Fruitcase
 DisableDirPage=yes

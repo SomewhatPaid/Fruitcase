@@ -6,7 +6,7 @@
 namespace fruitcase::update
 {
 
-static const juce::String kRepo { "MauriceVanMental/Fruitcase" };
+static const juce::String kRepo { "SomewhatPaid/Fruitcase" };
 static constexpr juce::int64 kMaxInstallerBytes = 200 * 1024 * 1024;
 
 std::optional<Version> parseVersion (const juce::String& text)

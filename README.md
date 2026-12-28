@@ -2,8 +2,8 @@
 
 <img src="docs/images/icon.png" alt="Fruitcase icon: a suitcase with a fruit on it" width="120">
 
-[![CI](https://github.com/MauriceVanMental/Fruitcase/actions/workflows/ci.yml/badge.svg)](https://github.com/MauriceVanMental/Fruitcase/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/MauriceVanMental/Fruitcase?include_prereleases)](https://github.com/MauriceVanMental/Fruitcase/releases)
+[![CI](https://github.com/SomewhatPaid/Fruitcase/actions/workflows/ci.yml/badge.svg)](https://github.com/SomewhatPaid/Fruitcase/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/SomewhatPaid/Fruitcase?include_prereleases)](https://github.com/SomewhatPaid/Fruitcase/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 Use the FL Studio plugins installed on your computer (Sytrus, Harmor, FLEX, the Fruity effects, …) in any
@@ -23,7 +23,7 @@ patches or fakes a plugin's licence checks. It isn't a way to get FL plugins wit
 * A DAW that loads VST3 or CLAP plugins
 
 ## Install
-1. Download `Fruitcase-Setup-<version>.exe` from [Releases](https://github.com/MauriceVanMental/Fruitcase/releases).
+1. Download `Fruitcase-Setup-<version>.exe` from [Releases](https://github.com/SomewhatPaid/Fruitcase/releases).
 2. Close your DAW.
 3. Run the installer. It isn't code-signed, so SmartScreen may warn you: click **More info**, then **Run anyway**.
 4. Open your DAW, rescan plugins, and add **Fruitcase Instrument** or **Fruitcase Effect** to a track.
@@ -34,7 +34,7 @@ Fruitcase from Windows Settings → Apps.
 ## Updates
 From v0.1.1 on, Fruitcase tells you when there's a new version: an **Update** button appears in its window. It downloads
 the installer and checks that the file is intact; then save your project and start the installer from the same button.
-Versions before v0.1.1 have to be updated by hand from [Releases](https://github.com/MauriceVanMental/Fruitcase/releases).
+Versions before v0.1.1 have to be updated by hand from [Releases](https://github.com/SomewhatPaid/Fruitcase/releases).
 
 To look for updates, Fruitcase asks GitHub for its list of releases when you open its window, at most once a day.
 It sends nothing about you or your projects, but GitHub sees your IP address, as with any website. You can switch this
@@ -76,7 +76,7 @@ Known limitations:
 * Undo (Ctrl+Z) in Ableton: several moves of the same FL knob in a row are undone together as one step.
 * macOS isn't supported yet.
 
-See the [roadmap](docs/ROADMAP.md) for what's next, and [Issues](https://github.com/MauriceVanMental/Fruitcase/issues)
+See the [roadmap](docs/ROADMAP.md) for what's next, and [Issues](https://github.com/SomewhatPaid/Fruitcase/issues)
 to report a problem.
 
 ## Building

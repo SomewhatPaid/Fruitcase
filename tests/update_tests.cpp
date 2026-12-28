@@ -57,7 +57,7 @@ static void offlineTests (const juce::File& folder)
 
     UpdateInfo info;
     info.version = "0.1.2";
-    CHECK (info.installerUrl() == "https://github.com/MauriceVanMental/Fruitcase/releases/download/v0.1.2/Fruitcase-Setup-0.1.2.exe");
+    CHECK (info.installerUrl() == "https://github.com/SomewhatPaid/Fruitcase/releases/download/v0.1.2/Fruitcase-Setup-0.1.2.exe");
     const auto file = folder.getChildFile ("x.exe");
     file.replaceWithText ("abc");
     info.size = 3;
