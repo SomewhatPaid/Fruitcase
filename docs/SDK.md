@@ -67,7 +67,8 @@ consequences:
   couldn't be opened ... download it again?" and "This pack requires a newer version of FLEX".
   **From FL 26.2.3 on** FLEX no longer adds `FLEX\Packs\` itself: it expects `<Packs>\FLEX\Packs\` as the answer to
   `0x415` (else it finds no packs and stays silent). That FLEX is recognized by its question for `0x421`, asked just before,
-  which older ones never ask. `0x421` itself is optional (FLEX looks for a file per pack there) and has no answer.
+  which older ones never ask. It reads the answered paths as UTF-8, older plugin code as ANSI, so a path that isn't plain ASCII is
+  answered with its short 8.3 name (`ansiPath`). `0x421` itself is optional (FLEX looks for a file per pack there) and has no answer.
 - **`FHD_GetProgPath` (29) takes a folder kind in `index`**: 0 = FL's folder (`<FL>\`, with trailing `\`),
   1 = where the project's audio goes, 7 = the shared DLL folder `<FL>\Shared\`. Edison asks for 1 when a sample is dragged out
   of its window; answered with `%APPDATA%\Fruitcase\Recordings\`, a permanent folder because the DAW goes on using the file.

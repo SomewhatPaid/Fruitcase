@@ -13,6 +13,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   its default settings. Projects already saved that way can't be repaired, but the preset's name is still shown.
 - Automation could crash an FL plugin while its window was open (seen with Fruity Parametric EQ 2 and Edison).
 - Removing a crashed FL plugin could crash the DAW.
+- FLEX shows downloaded sound packs when the Windows user name or the folder with FL Studio's user data has letters such as ü, é or
+  я in it. Only the factory packs were listed.
+- Your own FL presets are found, and new ones saved, in FL Studio's user data folder if you moved it out of Documents.
 
 ## [0.1.5] - 2026-12-25
 ### Fixed

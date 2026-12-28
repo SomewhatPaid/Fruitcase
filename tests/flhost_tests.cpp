@@ -188,6 +188,15 @@ int main()
     removeFoldersIfEmpty (made);               // only the empty inner folders go
     CHECK (! fs::exists (root / "Docs" / "Plugin presets" / "Generators") && fs::exists (root / "Docs" / "Plugin presets"));
 
+    // Paths for FL plugins: plain ones unchanged, others by a name that leads to the same folder.
+    CHECK (ansiPath ("C:\\Users\\Me\\") == "C:\\Users\\Me\\");
+    for (const wchar_t* name : { L"\u97f3\u697d \u041c\u0443\u0437", L"M\u00fcsik" })
+    {
+        fs::create_directories (root / name);
+        const auto readable = ansiPath (root / name);
+        CHECK (readable.empty() || fs::equivalent (fs::path (readable), root / name, ec)); // empty: a drive without short names
+    }
+
     // Parameter names without FL's hint-bar markup (real names from FL 2026 plugins).
     CHECK (displayParamName ("^b^aLow cut") == "Low cut");
     CHECK (displayParamName ("^aType") == "Type");

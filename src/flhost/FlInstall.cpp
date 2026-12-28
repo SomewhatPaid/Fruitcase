@@ -143,6 +143,11 @@ std::optional<fs::path> userPresetRoot()
 #if defined(_WIN32)
     PWSTR docs = nullptr;
     std::optional<fs::path> out;
+    if (const auto shared = sharedDataDir())
+    {
+        std::error_code ec;
+        if (fs::is_directory (*shared / "FL Studio", ec)) return *shared / "FL Studio" / "Presets" / "Plugin presets";
+    }
     if (SHGetKnownFolderPath (FOLDERID_Documents, 0, nullptr, &docs) == S_OK)
         out = fs::path (docs) / "Image-Line" / "FL Studio" / "Presets" / "Plugin presets";
     CoTaskMemFree (docs);
@@ -190,6 +195,45 @@ void collectPresets (const fs::path& dir, const std::string& nativeExt, bool use
     }
 }
 } // namespace
+
+std::optional<fs::path> sharedDataDir()
+{
+#if defined(_WIN32)
+    wchar_t buf[1024] {};
+    DWORD size = sizeof (buf);
+    const DWORD n = GetEnvironmentVariableW (L"FRUITCASE_TEST_FL_DATA", buf, 1024);
+    if (n >= 1024) return std::nullopt;
+    if (n == 0 && RegGetValueW (HKEY_CURRENT_USER, L"Software\\Image-Line\\Shared\\Paths", L"Shared data",
+                                RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS) return std::nullopt;
+    const fs::path p (buf);
+    std::error_code ec;
+    if (! p.empty() && fs::is_directory (p, ec)) return p;
+#endif
+    return std::nullopt;
+}
+
+std::string ansiPath (const fs::path& path)
+{
+#if defined(_WIN32)
+    const auto convert = [] (const std::wstring& w) -> std::string {
+        char out[1024] {};
+        // Without this flag "similar" letters are used instead, which is another folder.
+        const DWORD flags = GetACP() == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS;
+        BOOL lossy = FALSE;
+        const int n = WideCharToMultiByte (CP_ACP, flags, w.c_str(), -1, out, sizeof (out), nullptr,
+                                           GetACP() == CP_UTF8 ? nullptr : &lossy);
+        return n > 0 && ! lossy ? std::string (out) : std::string();
+    };
+    const auto& w = path.native();
+    if (std::all_of (w.begin(), w.end(), [] (wchar_t c) { return c < 128; })) return convert (w);
+    wchar_t shortName[1024] {};
+    const DWORD n = GetShortPathNameW (path.c_str(), shortName, 1024);
+    const auto s = n > 0 && n < 1024 ? convert (shortName) : std::string();
+    return s.empty() ? convert (w) : s;
+#else
+    return path.string();
+#endif
+}
 
 std::vector<PresetEntry> listPresets (const fs::path& flInstall, const FlPluginEntry& plugin)
 {

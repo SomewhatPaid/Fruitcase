@@ -13,6 +13,7 @@
 #include <fp_plugclass.h>
 
 #include "DragFiles.h"
+#include "../FlInstall.h"
 #include "../TransistorBass.h"
 #include "../HostedPlugin.h"
 #include "../PluginPianoNotes.h"
@@ -185,13 +186,14 @@ std::function<void (const std::string&)> logFn;
 // FL's own user data is never written to.
 std::string privateFolder (const char* name)
 {
-    char appData[MAX_PATH] {};
-    const DWORD n = GetEnvironmentVariableA ("APPDATA", appData, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) return std::string();
-    const std::string s = std::string (appData) + "\\Fruitcase\\" + name + "\\";
+    wchar_t appData[1024] {};
+    const DWORD n = GetEnvironmentVariableW (L"APPDATA", appData, 1024);
+    if (n == 0 || n >= 1024) return std::string();
+    const fs::path folder = fs::path (appData) / "Fruitcase" / name / "";
     std::error_code ec;
-    fs::create_directories (fs::path (s), ec);
-    return GetFileAttributesA (s.c_str()) != INVALID_FILE_ATTRIBUTES ? s : std::string();
+    fs::create_directories (folder, ec);
+    const std::string s = ansiPath (folder);
+    return ! s.empty() && GetFileAttributesA (s.c_str()) != INVALID_FILE_ATTRIBUTES ? s : std::string();
 }
 std::string settingsPath() { static const std::string p = privateFolder ("FL Settings"); return p; }
 std::string userDataPath() { static const std::string p = privateFolder ("FL User Data"); return p; }
@@ -203,11 +205,14 @@ bool exists (const std::string& p) { return GetFileAttributesA (p.c_str()) != IN
 std::string flUserDataPath()
 {
     static const std::string path = [] {
-        char profile[MAX_PATH] {};
-        const DWORD n = GetEnvironmentVariableA ("USERPROFILE", profile, MAX_PATH);
-        if (n == 0 || n >= MAX_PATH) return std::string();
-        const std::string s = std::string (profile) + "\\Documents\\Image-Line\\FL Studio\\";
-        return GetFileAttributesA (s.c_str()) != INVALID_FILE_ATTRIBUTES ? s : std::string();
+        std::error_code ec;
+        if (const auto shared = sharedDataDir(); shared && fs::is_directory (*shared / "FL Studio", ec))
+            return ansiPath (*shared / "FL Studio" / "");
+        wchar_t profile[1024] {};
+        const DWORD n = GetEnvironmentVariableW (L"USERPROFILE", profile, 1024);
+        if (n == 0 || n >= 1024) return std::string();
+        const fs::path p = fs::path (profile) / "Documents" / "Image-Line" / "FL Studio" / "";
+        return fs::is_directory (p, ec) ? ansiPath (p) : std::string();
     }();
     return path;
 }
@@ -251,16 +256,15 @@ void movePrivateFlexPacks (const fs::path& to)
 std::string flexDataPath()
 {
     static const std::string path = [] {
-        char buf[MAX_PATH] {};
-        DWORD size = sizeof buf;
-        std::string s;
-        const DWORD n = GetEnvironmentVariableA ("FRUITCASE_TEST_FL_DATA", buf, MAX_PATH);
-        if (n > 0 && n < MAX_PATH) s = buf;
-        else if (RegGetValueA (HKEY_CURRENT_USER, "Software\\Image-Line\\Shared\\Paths", "Shared data",
-                               RRF_RT_REG_SZ, nullptr, buf, &size) == ERROR_SUCCESS) s = buf;
-        if (! s.empty() && s.back() != '\\') s += '\\';
-        if (s.empty() || ! exists (s)) return userDataPath();
-        const fs::path packs = fs::path (s) / "FLEX" / "Packs";
+        const auto shared = sharedDataDir();
+        if (! shared) return userDataPath();
+        const std::string s = ansiPath (*shared / "");
+        if (s.empty())
+        {
+            if (logFn) logFn ("FL's user data folder has a name FL plugins can't read; packs downloaded in FL won't be listed");
+            return userDataPath();
+        }
+        const fs::path packs = *shared / "FLEX" / "Packs";
         std::error_code ec;
         fs::create_directories (packs, ec);
         if (! fs::is_directory (packs, ec)) return userDataPath();

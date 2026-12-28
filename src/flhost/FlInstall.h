@@ -39,8 +39,18 @@ struct PresetEntry
 // for GMS, MiniSynth, Morphine and Toxic Biohazard also their own format, which nearly all their presets are in.
 std::vector<PresetEntry> listPresets (const std::filesystem::path& flInstall, const FlPluginEntry& plugin);
 
+// The folder FL keeps its user data in ("Documents/Image-Line" unless moved in FL's file settings), if it exists.
+// FRUITCASE_TEST_FL_DATA=<folder> replaces it in tests.
+std::optional<std::filesystem::path> sharedDataDir();
+
+// A path as the 8-bit text FL plugins expect. They don't agree on its encoding (FLEX reads UTF-8, others the system's code
+// page), so a path that isn't plain ASCII is given by its short 8.3 name; it must exist for that. On a drive without short
+// names it's in the code page, or empty if that lacks a character.
+std::string ansiPath (const std::filesystem::path& path);
+
 // Where FL keeps the user's own presets for this plugin, and where FL's "Save preset as" starts:
 // Documents/Image-Line/FL Studio/Presets/Plugin presets/<Generators|Effects>/<id>. May not exist yet.
+// (Image-Line = sharedDataDir() if the user moved it.)
 std::optional<std::filesystem::path> userPresetDir (const FlPluginEntry& plugin);
 
 // The plugin name to write into a preset (event 201), spelled as FL's own presets spell it. That's the
