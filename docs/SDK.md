@@ -54,6 +54,10 @@ consequences:
   answered read-only when it exists. `0x3fd` = `<FL>\System\Internet\` (FLEX reads `Default news.rss`).
   `0x418` (FL Studio Mobile, flag 2) is unanswered. Other ids: `extra` is looked up under the FL roots,
   else "not found".
+- **Shared files**: while its DLL loads, every FL plugin reads `FL Studio engine` from `Software\Image-Line\Shared\Paths` (HKCU, then
+  HKLM) and loads `QuickFontCache_x64.dll` and others from the `Shared` folder beside that path. With a missing or outdated value it
+  shows "QuickFontCache DLL not found!" and its DLL doesn't load (error 1114). `EnginePath.h` then answers that value within the
+  process; FLEX and Patcher ask again after loading. A good value is left alone, and the registry is never written.
 - **`0x415` = the "Packs" folder** (FLEX keeps its sound packs in `<Packs>\FLEX\Packs\*.flexpack|*.flex2pack`;
   its "Permission error ... FLEX -> Packs folder" text names it). FLEX asks the short form with flags 0, 1
   and 2 and lists the packs it finds under each answer. Answers: flag 0 (and 2) = FL's user data

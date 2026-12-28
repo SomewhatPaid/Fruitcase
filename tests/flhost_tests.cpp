@@ -4,6 +4,11 @@
 #include "flhost/TransistorBass.h"
 #include "flhost/HostedPlugin.h"
 #include "flhost/PluginPianoNotes.h"
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include "flhost/win/EnginePath.h"
+#endif
 
 #include <cmath>
 #include <cstdio>
@@ -83,6 +88,37 @@ static void testPianoNotes()
     while (notes.pop (n)) ++count;
     CHECK (count == 255);
 }
+
+#if defined(_WIN32)
+// FL plugins get the path of the FL Studio that was found, also without any registry key. Only this process sees it.
+static void testEnginePath (const fs::path& root)
+{
+    namespace ep = enginepath;
+    const auto fl = root / "FL";
+    const auto engine = fl / "FLEngine_x64.dll";
+    CHECK (! ep::usable ({}) && ! ep::usable (engine));
+    fs::create_directories (fl / "Shared");
+    std::ofstream (fl / "Shared" / "QuickFontCache_x64.dll") << "x";
+    CHECK (ep::usable (engine) && ! ep::usable (root / "Gone" / "FLEngine_x64.dll"));
+
+    CHECK (ep::redirect (engine));
+    CHECK (ep::registered() == engine.wstring());
+    HKEY key = nullptr;
+    for (HKEY hive : { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE })
+    {
+        CHECK (RegOpenKeyExW (hive, L"Software\\Image-Line\\Shared\\Paths", 0, KEY_READ, &key) == ERROR_SUCCESS);
+        DWORD size = 0, type = 0;
+        CHECK (RegQueryValueExW (key, L"FL Studio engine", nullptr, &type, nullptr, &size) == ERROR_SUCCESS);
+        CHECK (type == REG_SZ && size == (engine.wstring().size() + 1) * sizeof (wchar_t));
+        BYTE small[4] {};
+        DWORD room = sizeof (small);
+        CHECK (RegQueryValueExW (key, L"FL Studio engine", nullptr, nullptr, small, &room) == ERROR_MORE_DATA && room == size);
+        CHECK (RegQueryValueExW (key, L"Fruitcase no such value", nullptr, nullptr, nullptr, &size) == ERROR_FILE_NOT_FOUND);
+        RegCloseKey (key);
+    }
+    CHECK (RegOpenKeyExW (HKEY_CURRENT_USER, L"Software\\Fruitcase no such key", 0, KEY_READ, &key) == ERROR_FILE_NOT_FOUND);
+}
+#endif
 
 int main()
 {
@@ -208,6 +244,10 @@ int main()
     CHECK (displayParamName ("LFO1->DCO1 Amount ") == "LFO1->DCO1 Amount");
     CHECK (displayParamName ("^b^a") == "");
     CHECK (displayParamName ("^^unclosed") == "^^unclosed");
+
+#if defined(_WIN32)
+    testEnginePath (root);
+#endif
 
     fs::remove_all (root, ec);
     std::printf (failures == 0 ? "all flhost tests passed\n" : "%d failure(s)\n", failures);

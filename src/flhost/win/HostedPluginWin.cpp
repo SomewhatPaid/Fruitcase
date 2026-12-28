@@ -13,6 +13,7 @@
 #include <fp_plugclass.h>
 
 #include "DragFiles.h"
+#include "EnginePath.h"
 #include "../FlInstall.h"
 #include "../TransistorBass.h"
 #include "../HostedPlugin.h"
@@ -1909,6 +1910,7 @@ HostedPluginPtr HostedPlugin::load (const fs::path& dll, const fs::path& flInsta
     // the DAW's global DLL search path more than adding FL's Shared directory.
     static const DLL_DIRECTORY_COOKIE sharedCookie = AddDllDirectory ((flInstallDir / "Shared").c_str());
     (void) sharedCookie;
+    if (const auto note = enginepath::ensure (flInstallDir); ! note.empty() && callbacks.log) callbacks.log (note);
 
     HMODULE m = LoadLibraryExW (dll.c_str(), nullptr,
                                 LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);

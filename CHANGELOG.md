@@ -13,6 +13,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   see the known limitations in the README.
 
 ### Fixed
+- FL plugins load when Windows has a missing or outdated entry for FL Studio's folder. Every plugin failed with "QuickFontCache
+  DLL not found!" before, although FL Studio itself worked.
 - A crashed FL plugin keeps its settings: saving the project after the crash stored the plugin without them, so it came back with
   its default settings. Projects already saved that way can't be repaired, but the preset's name is still shown.
 - Automation could crash an FL plugin while its window was open (seen with Fruity Parametric EQ 2 and Edison).
