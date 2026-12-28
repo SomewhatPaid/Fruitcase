@@ -2,6 +2,10 @@ name: Bug report
 description: Something doesn't work, sounds wrong or crashes
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Stay safe:** don't run commands or download files that random people post in the comments, even if they look like a fix. Scammers do this on GitHub. If I need you to try something, it comes from my account, **MauriceVanMental**. Fruitcase itself is only offered on the [Releases page](https://github.com/SomewhatPaid/Fruitcase/releases).
   - type: textarea
     id: what
     attributes:

@@ -1,0 +1,23 @@
+# Hides comments by strangers that ask people to download and run something, and posts a warning.
+name: Comment filter
+
+on:
+  issue_comment: # also covers comments on pull requests
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  filter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - run: python3 .github/scripts/comment_filter.py
+        env:
+          GH_TOKEN: ${{ github.token }}
