@@ -5,8 +5,9 @@ agree on the approach.
 
 ## Ground rules
 * **No licence circumvention.** Fruitcase never patches, spoofs or bypasses Image-Line's registration or
-  demo checks. Pull requests that do will be closed. That includes answering a plugin's licence question with "yes",
-  also behind an ownership check of our own: Fruitcase can't verify a licence, and anyone could remove the check.
+  demo checks. Pull requests that do will be closed. That includes simply answering a plugin's licence question with "yes".
+  A genuine ownership check would be welcome: one that really confirms that the user owns the plugin and can't easily be
+  bypassed. We don't know of a way to do that yet, so open an issue with your idea first.
 * **Saved projects must keep loading.** Changes to the saved state format (`src/state`) must read every
   older version, and plugin IDs never change.
 * Windows is the main platform. macOS is compile-checked in CI only, until someone can test it.
