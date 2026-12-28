@@ -15,7 +15,7 @@ DAW, as VST3 or CLAP plugins.
 * **Fruitcase Effect** hosts an FL effect.
 
 Fruitcase uses your own FL Studio installation. It ships no Image-Line files and never
-patches or fakes a plugin's licence checks.
+patches or fakes a plugin's licence checks. It isn't a way to get FL plugins without buying them.
 
 ## Requirements
 * Windows 10 or 11, 64-bit
@@ -65,6 +65,9 @@ move them back up afterwards. See the [changelog](CHANGELOG.md) for what changed
 Known limitations:
 * An FL plugin that crashes can take the DAW down with it. Save often.
 * Wasp and Wasp XT can't work: they have no 64-bit version.
+* Many FL plugins (Sytrus, Harmor, Gross Beat, …) can show as demo **even if you own them**. They ask the program they run in
+  whether you have a licence. Fruitcase has no way to check that, and it doesn't fake the answer: that would unlock the
+  plugins for people who never bought them. It says nothing about your licence, and FL Studio itself isn't affected.
 * The demo versions of some FL plugins (Sakura, Sawer, PoiZone, GMS, Morphine, Toxic Biohazard) don't take back a saved
   sound: when you reopen the project, they start with their default sound. That's a limit of the plugin's demo.
 * The mod wheel and other MIDI controllers only reach FL plugins that read MIDI themselves (Fruity LSD, Pitcher).

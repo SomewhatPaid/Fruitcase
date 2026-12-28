@@ -8,6 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - When an FL plugin crashes, Fruitcase's window says so and has a Reload button, which starts the plugin again with its settings
   from just before the crash. The window stayed black before, and the plugin couldn't be loaded again.
 
+### Changed
+- When an FL plugin is in demo mode, Fruitcase's window says that it can't check FL licences. Plugins you own can show as demo too;
+  see the known limitations in the README.
+
 ### Fixed
 - A crashed FL plugin keeps its settings: saving the project after the crash stored the plugin without them, so it came back with
   its default settings. Projects already saved that way can't be repaired, but the preset's name is still shown.

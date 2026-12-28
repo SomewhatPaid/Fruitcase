@@ -814,7 +814,7 @@ juce::String FruitcaseProcessor::getStatusText() const
     if (hosted)
     {
         juce::String s = juce::String (hosted->info().longName) + " - " + juce::String (hosted->numParams()) + " parameters";
-        if (hosted->info().isDemo) s << " - plugin reports demo mode";
+        if (hosted->info().isDemo) s << " - demo mode (Fruitcase can't check FL licences)";
         return s;
     }
     return juce::String ((int) available.size()) + (isInstrument() ? " FL generators" : " FL effects") + " available";
