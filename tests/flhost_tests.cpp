@@ -118,6 +118,28 @@ static void testEnginePath (const fs::path& root)
     }
     CHECK (RegOpenKeyExW (HKEY_CURRENT_USER, L"Software\\Fruitcase no such key", 0, KEY_READ, &key) == ERROR_FILE_NOT_FOUND);
 }
+
+// Several FL versions side by side: the newest 64-bit one counts, not the last by name.
+static void testNewestInstall (const fs::path& root)
+{
+    const auto base = root / "Image-Line";
+    const auto add = [&] (const char* name, bool program) {
+        fs::create_directories (base / name / "Plugins" / "Fruity");
+        if (program) std::ofstream (base / name / "FL64.exe") << "x";
+    };
+    CHECK (! newestFlInstall ({ base }).has_value());
+    add ("FL Studio 9", false);  // 32-bit only
+    add ("FL Studio 21", false); // left over after uninstalling
+    CHECK (! isFlInstall (base / "FL Studio 9") && ! newestFlInstall ({ base }).has_value());
+    add ("FL Studio 2025", true);
+    CHECK (newestFlInstall ({ root / "Gone", base }) == base / "FL Studio 2025");
+    add ("FL Studio 21", true);
+    add ("FL Studio 9", true);
+    add ("FL Studio", true);
+    CHECK (newestFlInstall ({ base }) == base / "FL Studio 2025");
+    add ("FL Studio 2026", true);
+    CHECK (newestFlInstall ({ base }) == base / "FL Studio 2026");
+}
 #endif
 
 int main()
@@ -246,6 +268,7 @@ int main()
     CHECK (displayParamName ("^^unclosed") == "^^unclosed");
 
 #if defined(_WIN32)
+    testNewestInstall (root);
     testEnginePath (root);
 #endif
 

@@ -2,9 +2,12 @@
 #include "FlInstall.h"
 
 #include <algorithm>
+#include <array>
 #include <system_error>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
+#include <cwchar>
 
 #if defined(_WIN32)
   #define WIN32_LEAN_AND_MEAN
@@ -64,10 +67,24 @@ std::optional<fs::path> registryInstallPath()
                           RRF_RT_REG_SZ, nullptr, buf, &size) == ERROR_SUCCESS && buf[0] != 0)
         {
             fs::path p (buf);
-            if (fs::exists (p / "Plugins" / "Fruity")) return p;
+            if (isFlInstall (p)) return p;
         }
     }
     return std::nullopt;
+}
+
+// {major, minor, release, build}, comparable. FL Studio 2025's program is version 25.x. Without a readable version: the
+// number in the folder's name.
+std::array<unsigned long, 4> flVersion (const fs::path& flInstall)
+{
+    std::array<unsigned long, 4> v {};
+    const auto text = flVersionString (flInstall);
+    if (std::sscanf (text.c_str(), "%lu.%lu.%lu.%lu", &v[0], &v[1], &v[2], &v[3]) >= 1) return v;
+    const auto name = flInstall.filename().wstring();
+    if (const auto digit = name.find_first_of (L"0123456789"); digit != std::wstring::npos)
+        v[0] = std::wcstoul (name.c_str() + digit, nullptr, 10);
+    if (v[0] >= 2000) v[0] -= 2000;
+    return v;
 }
 #endif
 
@@ -85,23 +102,37 @@ bool isPluginBinary (const fs::path& p, const std::string& folderName)
 }
 } // namespace
 
+bool isFlInstall (const fs::path& dir)
+{
+    std::error_code ec;
+#if defined(_WIN32)
+    if (! fs::is_regular_file (dir / "FL64.exe", ec)) return false;
+#endif
+    return fs::is_directory (dir / "Plugins" / "Fruity", ec);
+}
+
+#if defined(_WIN32)
+std::optional<fs::path> newestFlInstall (const std::vector<fs::path>& parents)
+{
+    std::optional<fs::path> best;
+    for (const auto& parent : parents)
+    {
+        std::error_code ec;
+        for (const auto& e : fs::directory_iterator (parent, ec))
+            if (e.path().filename().wstring().rfind (L"FL Studio", 0) == 0 && isFlInstall (e.path())
+                && (! best || flVersion (e.path()) > flVersion (*best)))
+                best = e.path();
+    }
+    return best;
+}
+#endif
+
 std::optional<fs::path> findFlInstall()
 {
 #if defined(_WIN32)
     if (auto p = registryInstallPath()) return p;
 
-    // Fallback: newest "FL Studio*" folder under Program Files\Image-Line.
-    std::vector<fs::path> candidates;
-    for (const char* base : { "C:\\Program Files\\Image-Line", "C:\\Program Files (x86)\\Image-Line" })
-    {
-        std::error_code ec;
-        for (const auto& e : fs::directory_iterator (base, ec))
-            if (e.is_directory() && e.path().filename().string().rfind ("FL Studio", 0) == 0
-                && fs::exists (e.path() / "Plugins" / "Fruity"))
-                candidates.push_back (e.path());
-    }
-    if (! candidates.empty())
-        return *std::max_element (candidates.begin(), candidates.end());
+    return newestFlInstall ({ "C:\\Program Files\\Image-Line", "C:\\Program Files (x86)\\Image-Line" });
 #endif
     return std::nullopt; // macOS: deferred (see ROADMAP)
 }

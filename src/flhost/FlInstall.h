@@ -22,6 +22,12 @@ struct FlPluginEntry
 // Locates the FL Studio install: registry first, then common folders. nullopt if none.
 std::optional<std::filesystem::path> findFlInstall();
 
+// Whether this folder holds a 64-bit FL Studio: not one that's too old, nor what an uninstalled one left behind.
+bool isFlInstall (const std::filesystem::path& dir);
+
+// The newest FL Studio (by version, not by name) in the "FL Studio*" folders inside these. Windows only.
+std::optional<std::filesystem::path> newestFlInstall (const std::vector<std::filesystem::path>& parents);
+
 // Lists plugins under <install>/Plugins/Fruity/{Generators,Effects}/<Name>/<Name>[_x64].dll
 std::vector<FlPluginEntry> scanPlugins (const std::filesystem::path& flInstall);
 
