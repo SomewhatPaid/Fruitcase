@@ -55,15 +55,16 @@ off in the **...** menu.
 * Everything is saved with your DAW project. If the FL plugin is missing when a project opens, Fruitcase
   shows a message and keeps the settings unchanged.
 
-## Status (2026-12-25)
-Beta: the current version is v0.1.5. Tested in Ableton Live 12. DAW knobs and automation move FL parameters correctly, and undo (Ctrl+Z) of FL
+## Status (2026-12-29)
+Beta: the current version is v0.1.6. Tested in Ableton Live 12. DAW knobs and automation move FL parameters correctly, and undo (Ctrl+Z) of FL
 knob moves works. Sustain pedal support is new and not tested in a DAW yet. 138 of FL Studio 2026's 141 plugins load.
 
 v0.1.0 played FL instruments five octaves too high, so please update. If you moved your notes down to make up for it,
 move them back up afterwards. See the [changelog](CHANGELOG.md) for what changed.
 
 Known limitations:
-* An FL plugin that crashes can take the DAW down with it. Save often.
+* An FL plugin that crashes can take the DAW down with it. Save often. If only the plugin crashes, Fruitcase's window has a
+  Reload button that starts it again with its settings.
 * Wasp and Wasp XT can't work: they have no 64-bit version.
 * Many FL plugins (Sytrus, Harmor, Gross Beat, …) can show as demo **even if you own them**. They ask the program they run in
   whether you have a licence. Fruitcase has no way to check that, and it doesn't fake the answer: that would unlock the

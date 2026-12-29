@@ -4,6 +4,8 @@ All notable changes to Fruitcase. The format follows [Keep a Changelog](https://
 and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.1.6] - 2026-12-29
 ### Added
 - When an FL plugin crashes, Fruitcase's window says so and has a Reload button, which starts the plugin again with its settings
   from just before the crash. The window stayed black before, and the plugin couldn't be loaded again.

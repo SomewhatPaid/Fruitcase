@@ -13,6 +13,8 @@ What's planned for Fruitcase, roughly in order. See the [changelog](../CHANGELOG
 * AAX for Pro Tools (needs Avid signing).
 
 ## Done
+* **v0.1.6** (2026-12-29): plugins load when Windows has a wrong entry for FL Studio's folder, crashed plugins keep their settings
+  and can be reloaded, FLEX packs in folders with accented or non-Latin names.
 * **v0.1.5** (2026-12-25): the installer offers to close a DAW that still has Fruitcase loaded.
 * **v0.1.4** (2026-12-25): sidechain input and extra outputs for effects, pitch bend range, dragging audio out of Edison,
   FLEX packs downloaded in FL Studio, EQUO and Multiband Delay follow their controls.
