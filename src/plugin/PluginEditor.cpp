@@ -62,7 +62,7 @@ FruitcaseEditor::FruitcaseEditor (FruitcaseProcessor& p) : AudioProcessorEditor 
     processor.onHostedEditorResized = [this] (int w, int h) { fitToHostedEditor (w, h); };
 
     knobMovesShown = processor.getKnobMoves();
-    uiScale = uiscalesetting::get();
+    uiScale = uiscalesetting::active();
     setSize (juce::roundToInt (720 * barScale()), juce::roundToInt ((kBarHeight + 200) * barScale()));
     refresh();
     processor.getUpdates().editorOpened();
@@ -184,7 +184,7 @@ void FruitcaseEditor::changeListenerCallback (juce::ChangeBroadcaster* source)
 
 void FruitcaseEditor::timerCallback()
 {
-    if (const double now = physicalScale(); std::exchange (scaleShown, now) != now && uiScale > 0) showUiScale (uiScale);
+    if (const double now = physicalScale(); std::exchange (scaleShown, now) != now && uiScale > 0) layOutForScale();
     if (! hostedEditorOpen && processor.getHosted() != nullptr) attachHostedEditor();
     if (std::exchange (knobMovesShown, processor.getKnobMoves()) != processor.getKnobMoves())
         if (const auto text = processor.getMovedKnobText(); text.isNotEmpty()) showNotice (text, 3000);
@@ -303,8 +303,8 @@ void FruitcaseEditor::showMoreMenu()
                             {
                                 if (uiscalesetting::set (result - scaleBase))
                                 {
-                                    safe->showUiScale (result - scaleBase);
-                                    if (safe->processor.getHosted() != nullptr) safe->showNotice ("Restart your DAW to resize FL plugins");
+                                    safe->noticeTicks = 0;
+                                    safe->refresh(); // the status asks for a restart
                                 }
                                 else
                                     safe->showNotice ("The setting couldn't be saved");
@@ -396,9 +396,8 @@ float FruitcaseEditor::barScale() const
 
 int FruitcaseEditor::barHeight() const { return juce::roundToInt (kBarHeight * barScale()); }
 
-void FruitcaseEditor::showUiScale (int percent)
+void FruitcaseEditor::layOutForScale()
 {
-    uiScale = percent;
     int w = 0, h = 0;
     auto* hosted = processor.getHosted();
     if (hostedEditorOpen && hosted != nullptr && hosted->editorSize (w, h)) fitToHostedEditor (w, h);

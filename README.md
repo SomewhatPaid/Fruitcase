@@ -47,7 +47,7 @@ off in the **...** menu.
 * Move a knob in the FL plugin's window and it appears as an automatable parameter in your DAW (up to 128 per
   plugin, in the order you first touch them). In Ableton, switch on **Configure** in the device panel first, then move
   the knob, to add it to the panel.
-* **UI scale** in the **...** menu makes the FL plugins' windows larger, up to 200%. Restart your DAW after changing it.
+* **UI scale** in the **...** menu makes the FL plugins' windows larger, up to 200%. It changes when you restart your DAW.
   A few older plugins, such as GMS and Toxic Biohazard, keep their size.
 * Fruitcase Instrument: the **...** menu sets the pitch bend range (2 semitones unless you change it).
 * Fruitcase Effect has a sidechain input: pick the source in your DAW first, then set the FL plugin's own sidechain field

@@ -30,7 +30,7 @@ private:
     double physicalScale() const;
     float barScale() const;  // size of Fruitcase's own bar and text, relative to the DAW's
     int barHeight() const;
-    void showUiScale (int percent);
+    void layOutForScale();
 
     FruitcaseProcessor& processor;
     void showPresetMenu();

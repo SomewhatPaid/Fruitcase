@@ -131,7 +131,7 @@ bool FruitcaseProcessor::loadPlugin (const flhost::FlPluginEntry& entry, const s
 
     trace::text (this, "loadPlugin", juce::String (entry.id) + (stateToRestore != nullptr ? " (restore)" : " (new)"));
     std::string err;
-    auto p = flhost::HostedPlugin::load (entry.dll, *flDir, makeCallbacks(), &err, uiscalesetting::get());
+    auto p = flhost::HostedPlugin::load (entry.dll, *flDir, makeCallbacks(), &err, uiscalesetting::active());
     if (! p)
     {
         lastError = "Could not load " + juce::String (entry.id) + ": " + juce::String (err);
@@ -812,6 +812,7 @@ juce::String FruitcaseProcessor::getStatusText() const
         if (lastError.isEmpty()) return "TRACE BUILD (not for release) - " + juce::String (hosted ? hosted->info().longName : "");
     if (lastError.isNotEmpty()) return lastError;
     if (! flDir) return "FL Studio installation not found";
+    if (uiscalesetting::needsRestart()) return "Restart your DAW to change the UI scale";
     if (hosted)
     {
         juce::String s = juce::String (hosted->info().longName) + " - " + juce::String (hosted->numParams()) + " parameters";

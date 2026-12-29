@@ -1914,6 +1914,14 @@ HostedPluginPtr HostedPlugin::load (const fs::path& dll, const fs::path& flInsta
     if (const auto note = enginepath::ensure (flInstallDir); ! note.empty() && callbacks.log) callbacks.log (note);
     const uiscale::Scope scale (uiScalePercent);
 
+    // Many FL plugins stay loaded, at their size, until the process ends. So does the DLL this is in, which knows that size.
+    static const HMODULE self = [] {
+        HMODULE h = nullptr;
+        GetModuleHandleExW (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR) (void*) &HostedPlugin::load, &h);
+        return h;
+    }();
+    (void) self;
+
     HMODULE m = LoadLibraryExW (dll.c_str(), nullptr,
                                 LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     if (m == nullptr)

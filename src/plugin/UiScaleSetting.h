@@ -37,4 +37,14 @@ inline bool set (int percent)
     file.setValue ("uiScale", percent);
     return file.save();
 }
+
+// The size in use until the DAW restarts. FL plugins keep the size they were first loaded with, so Fruitcase's own bar
+// and plugins loaded later keep to it too, and a changed setting never leaves a window with two sizes.
+inline int active()
+{
+    static const int percent = get();
+    return percent;
+}
+
+inline bool needsRestart() { return get() != active(); }
 } // namespace fruitcase::uiscalesetting
