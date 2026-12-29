@@ -11,7 +11,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - FL plugins load faster, most of all those with many presets: ten Sytrus open in 0.5 instead of 1.2 seconds on the test computer.
-- Each loaded FL plugin after the first needs 0.4 MB less memory.
+- Less memory: the first Fruitcase window needed about 120 MB for drawing with the graphics card, now about 12 MB, and each FL plugin after
+  the first needs 0.4 MB less. Text in Fruitcase's own bar and menus looks very slightly different.
 
 ### Fixed
 - FLEX: with "Browse mode" set to "Double column", the right side of its window was cut off. The window now grows and shrinks with FLEX's

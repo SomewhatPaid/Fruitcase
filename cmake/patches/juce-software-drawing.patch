@@ -1,0 +1,43 @@
+diff --git a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp b/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
+index e1c97088b..a24c9ccce 100644
+--- a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
++++ b/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
+@@ -1028,7 +1028,8 @@ extern bool juce_isRunningInWine();
+ //==============================================================================
+ ImagePixelData::Ptr NativeImageType::create (Image::PixelFormat format, int width, int height, bool clearImage) const
+ {
+-    if (! juce_isRunningInWine())
++    // Fruitcase patch: always software images, there's no Direct3D device to draw the others with.
++    if (constexpr bool useDirect2D = false; useDirect2D && ! juce_isRunningInWine())
+     {
+         SharedResourcePointer<DirectX> directX;
+ 
+diff --git a/modules/juce_graphics/native/juce_DirectX_windows.cpp b/modules/juce_graphics/native/juce_DirectX_windows.cpp
+index ccbd6caef..af22203f8 100644
+--- a/modules/juce_graphics/native/juce_DirectX_windows.cpp
++++ b/modules/juce_graphics/native/juce_DirectX_windows.cpp
+@@ -69,6 +69,11 @@ auto DxgiAdapter::create (ComSmartPtr<ID2D1Factory2> d2dFactory,
+         result->dxgiOutputs.push_back (output);
+     }
+ 
++    // Fruitcase patch: no Direct3D device. It took over 100 MB per process, and Fruitcase draws in software.
++    // The adapter's outputs are still needed for the screen's refresh timing.
++    if constexpr (true)
++        return result;
++
+     // This flag adds support for surfaces with a different color channel ordering
+     // than the API default. It is required for compatibility with Direct2D.
+     const auto creationFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT
+diff --git a/modules/juce_gui_basics/native/juce_Windowing_windows.cpp b/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
+index 98859c50a..e88aab955 100644
+--- a/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
++++ b/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
+@@ -5423,6 +5423,8 @@ inline constexpr auto& contextDescriptors = contextDescriptorList<GDIRenderConte
+ 
+ void HWNDComponentPeer::setCurrentRenderingEngine (int e)
+ {
++    e = 0; // Fruitcase patch: always the software renderer (saves over 100 MB per process)
++
+     if (isPositiveAndBelow (e, std::size (contextDescriptors)) && (renderContext == nullptr || getCurrentRenderingEngine() != e))
+     {
+         // Reset the old context before creating the new context, because some context resources
