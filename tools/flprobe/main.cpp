@@ -189,6 +189,7 @@ int main (int argc, char** argv)
     bool onScreen = false;
     int uiScale = 0; // --ui-scale: size of the plugin's window in percent, 0 = automatic
     int rescale = 0; // --rescale: load it at this size too, beside the first one and again after both are gone
+    int holdEditor = 0;
     std::string shotPath; // --shot: a picture of the editor (.bmp)
     std::vector<std::pair<int, float>> paramValues; // --param <index>=<0..1>
     bool withEditor = false, showPopups = false, newInstance = false, holdNote = false;
@@ -215,6 +216,7 @@ int main (int argc, char** argv)
         else if (a == "--aux") aux = true;
         else if (a == "--automate" && i + 1 < argc) automateSeconds = std::atoi (argv[++i]); // all parameters, from an audio thread
         else if (a == "--and-save") saveWhileAutomating = true; // with --automate: save the state again and again
+        else if (a == "--hold-editor" && i + 1 < argc) holdEditor = std::atoi (argv[++i]); // seconds to use the open editor; prints its size changes
         else if (a == "--on-screen") onScreen = true; // the editor's window is really painted
         else if (a == "--param" && i + 1 < argc)
         {
@@ -257,6 +259,8 @@ int main (int argc, char** argv)
         std::printf ("  [msgbox] %s: %s\n", t.c_str(), m.c_str());
         return IDOK;
     };
+
+    cb.editorResized = [] (int w, int h) { std::printf ("  [editor resized] %d x %d\n", w, h); };
 
     std::string err;
     const bool fileTrace = std::getenv ("FLPROBE_FILES") != nullptr; // log file, registry and DLL access
@@ -351,6 +355,14 @@ int main (int argc, char** argv)
                 for (int i = 0; i < 10; ++i) { plug->idle(); pump(); Sleep (30); }
                 std::printf ("editor picture: %s\n", saveShot (editorParent, w, h, shotPath) ? "saved" : "failed");
             }
+        }
+        for (const auto end = GetTickCount64() + (ULONGLONG) std::max (holdEditor, 0) * 1000; GetTickCount64() < end;)
+        {
+            plug->idle(); pump(); Sleep (30);
+            int newW = w, newH = h;
+            if (plug->editorSize (newW, newH) && (newW != w || newH != h))
+                std::printf ("  editor size: %d x %d\n", w = newW, h = newH);
+            std::fflush (stdout);
         }
     }
 

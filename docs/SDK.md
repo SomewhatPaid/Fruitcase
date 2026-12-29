@@ -64,6 +64,10 @@ consequences:
   and FLEX, Maximus, Sytrus and Harmor stay loaded after their last instance is gone. At 144, 129 of 141 plugins are exactly 1.5 times as
   large; Autogun, FL Slayer and Fruity Big Clock round to whole steps (120 = 100 %, 144 = 200 %); GMS, Hardcore, Minisynth, Pitcher,
   Toxic Biohazard and Fruity Wrapper ignore it. `flprobe --ui-scale 150 --shot x.bmp` shows it, `--rescale` tests a change.
+- **Window limits**: the host has to ask a plugin which size its window should have (`FPD_WindowMinMax`, min width, min height, max width and
+  max height in the `PRect`) and resize `EditorHandle` itself. FLEX answers 1314 x 600 for its "Double column" list but leaves the window at
+  1080, and sends nothing when the list changes, so Fruitcase asks ten times a second (`WindowLimits.h`). Gross Beat, Sytrus, BeepMap,
+  Transistor Bass and ZGameEditor Visualizer also open a little below their minimum; Dashboard and PitchHiker open above their maximum.
 - **`0x415` = the "Packs" folder** (FLEX keeps its sound packs in `<Packs>\FLEX\Packs\*.flexpack|*.flex2pack`;
   its "Permission error ... FLEX -> Packs folder" text names it). FLEX asks the short form with flags 0, 1
   and 2 and lists the packs it finds under each answer. Answers: flag 0 (and 2) = FL's user data

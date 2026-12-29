@@ -15,6 +15,7 @@
 #include "DragFiles.h"
 #include "EnginePath.h"
 #include "UiScale.h"
+#include "WindowLimits.h"
 #include "../FlInstall.h"
 #include "../TransistorBass.h"
 #include "../HostedPlugin.h"
@@ -1422,6 +1423,9 @@ public:
         FC_GUARD ("Dispatcher", plug->Dispatcher (FPD_SetFocus, 0, 1));
         editorOpen = plug->EditorHandle != nullptr;
         if (editorOpen) ShowWindow ((HWND) plug->EditorHandle, SW_SHOW);
+        limitsKnown = false;
+        nextLimitsCheck = 0;
+        fitWindowToLimits();
         return editorOpen;
     }
 
@@ -1457,6 +1461,26 @@ public:
         return true;
     }
 
+    // Gives the plugin's window the size the plugin wants. It doesn't say when that changes, so idle asks again.
+    void fitWindowToLimits()
+    {
+        if (! editorOpen || crashed.load() || GetTickCount64() < nextLimitsCheck) return;
+        nextLimitsCheck = GetTickCount64() + 100;
+        RECT answer[2] {}; // the SDK's PRect; the second one is room to spare
+        POINT snap { 1, 1 };
+        FC_GUARD ("Dispatcher", plug->Dispatcher (FPD_WindowMinMax, (intptr_t) answer, (intptr_t) &snap));
+        const windowlimits::Limits now { (int) answer[0].left, (int) answer[0].top, (int) answer[0].right, (int) answer[0].bottom };
+        const bool changed = limitsKnown && now != limits;
+        limits = now;
+        limitsKnown = true;
+        windowlimits::Size size;
+        if (crashed.load() || ! editorSize (size.w, size.h)) return;
+        const auto wanted = windowlimits::fit (size, now, changed);
+        if (wanted == size) return;
+        SetWindowPos ((HWND) plug->EditorHandle, nullptr, 0, 0, wanted.w, wanted.h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if (editorSize (size.w, size.h) && callbacks.editorResized) callbacks.editorResized (size.w, size.h);
+    }
+
     void moveEditor (int x, int y) override
     {
         if (plug != nullptr && plug->EditorHandle != nullptr)
@@ -1482,6 +1506,7 @@ public:
     {
         returnKeyboardFocus();
         moveKnobs();
+        fitWindowToLimits();
         if (wantIdle) FC_GUARD ("Idle", plug->Idle_Public());
         keepGoodState();
     }
@@ -1700,6 +1725,9 @@ private:
     int blockSize = 512;
     bool offline = false;
     bool editorOpen = false;
+    windowlimits::Limits limits; // as last asked, while the editor is open
+    bool limitsKnown = false;
+    ULONGLONG nextLimitsCheck = 0;
     bool wantIdle = true;
     std::atomic<bool> wantMidiIn { false }; // FHD_WantMIDIInput
     PluginPianoNotes pianoNotes;            // FHD_NoteOn, FHD_NoteOff, FHD_NoteOnOff
@@ -1778,9 +1806,12 @@ void Host::unsupported (const char* what, const char* arg)
 
 intptr_t WinHostedPlugin::hostDispatcher (intptr_t id, intptr_t index, intptr_t value)
 {
-    // Diagnostics: with FRUITCASE_TRACE set, log every call (first 200), handled ids included.
-    static const bool trace = GetEnvironmentVariableA ("FRUITCASE_TRACE", nullptr, 0) > 0;
-    if (trace && traced < 200)
+    // Diagnostics: with FRUITCASE_TRACE set, log every call (the first 200, or its value if larger), handled ids included.
+    static const int trace = [] {
+        const char* v = std::getenv ("FRUITCASE_TRACE");
+        return v == nullptr ? 0 : std::max (200, std::atoi (v));
+    }();
+    if (traced < trace)
     {
         ++traced;
         log ("trace: host dispatcher id " + std::to_string (id) + " index " + std::to_string (index) + " value " + std::to_string (value));

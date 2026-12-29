@@ -9,6 +9,7 @@
 #define NOMINMAX
 #include "flhost/win/EnginePath.h"
 #include "flhost/win/UiScale.h"
+#include "flhost/win/WindowLimits.h"
 #endif
 
 #include <cmath>
@@ -119,6 +120,19 @@ static void testEnginePath (const fs::path& root)
         RegCloseKey (key);
     }
     CHECK (RegOpenKeyExW (HKEY_CURRENT_USER, L"Software\\Fruitcase no such key", 0, KEY_READ, &key) == ERROR_FILE_NOT_FOUND);
+}
+
+static void testWindowLimits()
+{
+    using namespace fruitcase::flhost::windowlimits;
+    const Limits doubleColumn { 1314, 600, 1314, 600 }, singleColumn { 1080, 600, 1080, 600 };
+    CHECK (fit ({ 1080, 600 }, doubleColumn, false) == (Size { 1314, 600 })); // FLEX opened with two columns
+    CHECK (fit ({ 1080, 600 }, doubleColumn, true) == (Size { 1314, 600 }));
+    CHECK (fit ({ 1314, 600 }, singleColumn, true) == (Size { 1080, 600 }));
+    CHECK (fit ({ 920, 534 }, { 920, 428, 920, 428 }, false) == (Size { 920, 534 })); // PitchHiker opens above its maximum
+    CHECK (fit ({ 830, 535 }, { 830, 560, 65536, 65536 }, false) == (Size { 830, 560 })); // Gross Beat
+    CHECK (fit ({ 626, 385 }, {}, true) == (Size { 626, 385 })); // no answer
+    CHECK (fit ({ 626, 385 }, { 900, 900, 10, 10 }, true) == (Size { 626, 385 }));
 }
 
 // FL plugins get the chosen window size only while Fruitcase loads them, and only on that thread.
@@ -302,6 +316,7 @@ int main()
     testNewestInstall (root);
     testEnginePath (root);
     testUiScale();
+    testWindowLimits();
 #endif
 
     fs::remove_all (root, ec);
