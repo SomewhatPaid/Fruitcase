@@ -110,17 +110,21 @@ flhost::HostCallbacks FruitcaseProcessor::makeCallbacks()
         if (index >= 0 && index < kMaxFlParams) changedByPlugin[(size_t) index] = true;
     };
     cb.paramNamesChanged = [this] { namesChanged = true; };
-    cb.editorResized = [this] (int w, int h) {
-        juce::MessageManager::callAsync ([this, w, h] { if (onHostedEditorResized) onHostedEditorResized (w, h); });
+    // Run later on the message thread: the DAW may have removed this Fruitcase by then.
+    const auto later = [ifAlive = std::weak_ptr<bool> (alive)] (auto work) {
+        juce::MessageManager::callAsync ([ifAlive, work = std::move (work)] { if (! ifAlive.expired()) work(); });
     };
-    cb.crashed = [this] (const std::string& what) {
-        juce::MessageManager::callAsync ([this, msg = juce::String (what)] {
+    cb.editorResized = [this, later] (int w, int h) {
+        later ([this, w, h] { if (onHostedEditorResized) onHostedEditorResized (w, h); });
+    };
+    cb.crashed = [this, later] (const std::string& what) {
+        later ([this, msg = juce::String (what)] {
             if (! hasCrashed()) return; // reloaded meanwhile
             lastError = getLoadedId() + " " + msg;
             sendChangeMessage();
         });
     };
-    cb.latencyChanged = [this] (int) { juce::MessageManager::callAsync ([this] { setLatencySamples (hostedLatency()); }); };
+    cb.latencyChanged = [this, later] (int) { later ([this] { setLatencySamples (hostedLatency()); }); };
     return cb;
 }
 

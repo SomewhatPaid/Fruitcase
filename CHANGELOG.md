@@ -11,10 +11,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - FL plugins load faster, most of all those with many presets: ten Sytrus open in 0.5 instead of 1.2 seconds on the test computer.
+- Each loaded FL plugin after the first needs 0.4 MB less memory.
 
 ### Fixed
 - FLEX: with "Browse mode" set to "Double column", the right side of its window was cut off. The window now grows and shrinks with FLEX's
   layout. Gross Beat, Sytrus and a few others were cut off by some pixels too.
+- Removing Newtone or Newtime, or a Fruitcase with one of them loaded, could crash the DAW.
 
 ## [0.1.6] - 2026-12-29
 ### Added

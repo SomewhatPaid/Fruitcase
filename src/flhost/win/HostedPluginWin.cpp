@@ -1679,9 +1679,8 @@ private:
 
     void buildWaveTables()
     {
-        static const auto tables = makeWaveTables(); // calculated once; each plugin gets a copy, in case it writes to it
-        waveTables = tables;
-        for (int t = 0; t < kWaveTables; ++t) host.WaveTables[t] = reinterpret_cast<PWaveT> (waveTables[(size_t) t].data());
+        static auto tables = makeWaveTables(); // one set for all plugins (0.4 MB)
+        for (int t = 0; t < kWaveTables; ++t) host.WaveTables[t] = reinterpret_cast<PWaveT> (tables[(size_t) t].data());
     }
 
     friend class Host;
@@ -1763,7 +1762,6 @@ private:
     std::array<bool, AuxAudio::kInputs> auxInFilled {};
     std::atomic<int> auxInputs { 0 }; // how many the plugin is told about (sidechainConnected)
     std::array<std::vector<float>, 4> temp;
-    std::array<std::vector<float>, kWaveTables> waveTables;
 
     std::array<Voice, kMaxVoices> voices {};
     std::array<bool, kMaxVoices> pendingKillHandle {};

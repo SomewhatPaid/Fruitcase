@@ -107,6 +107,7 @@ private:
     std::array<bool, 16> sustainDown {};
     std::array<std::array<bool, 128>, 16> sustainHeld {};
     flhost::HostCallbacks makeCallbacks();
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true); // gone once this object is
     void loadTestPluginFromEnvironment();
 
     std::array<SlotParameter*, kNumSlots> slots {};
