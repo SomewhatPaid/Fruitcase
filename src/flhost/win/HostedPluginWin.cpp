@@ -1649,13 +1649,14 @@ private:
         for (auto m : msgs) FC_GUARD ("MsgIn", plug->MsgIn (m));
     }
 
-    void buildWaveTables()
+    // Obsolete in the SDK but still part of the host contract: sine, triangle, square, saw, analog saw, noise.
+    static std::array<std::vector<float>, kWaveTables> makeWaveTables()
     {
-        // Obsolete in the SDK but still part of the host contract: sine, triangle, square, saw, analog saw, noise.
+        std::array<std::vector<float>, kWaveTables> tables;
         std::uint32_t seed = 0x1234567u;
         for (int t = 0; t < kWaveTables; ++t)
         {
-            auto& w = waveTables[(size_t) t];
+            auto& w = tables[(size_t) t];
             w.resize (WaveT_Size);
             for (int i = 0; i < WaveT_Size; ++i)
             {
@@ -1672,8 +1673,15 @@ private:
                 }
                 w[(size_t) i] = (float) s;
             }
-            host.WaveTables[t] = reinterpret_cast<PWaveT> (w.data());
         }
+        return tables;
+    }
+
+    void buildWaveTables()
+    {
+        static const auto tables = makeWaveTables(); // calculated once; each plugin gets a copy, in case it writes to it
+        waveTables = tables;
+        for (int t = 0; t < kWaveTables; ++t) host.WaveTables[t] = reinterpret_cast<PWaveT> (waveTables[(size_t) t].data());
     }
 
     friend class Host;

@@ -9,6 +9,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   all of Fruitcase and doesn't change FL Studio's own. It changes when you restart your DAW. Autogun, FL Slayer and Fruity Big Clock only
   know whole steps (150% gives 200%), and GMS, Hardcore, Minisynth, Pitcher, Toxic Biohazard and Fruity Wrapper keep their size.
 
+### Changed
+- FL plugins load faster, most of all those with many presets: ten Sytrus open in 0.5 instead of 1.2 seconds on the test computer.
+
 ### Fixed
 - FLEX: with "Browse mode" set to "Double column", the right side of its window was cut off. The window now grows and shrinks with FLEX's
   layout. Gross Beat, Sytrus and a few others were cut off by some pixels too.

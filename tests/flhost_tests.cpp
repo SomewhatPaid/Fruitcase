@@ -243,6 +243,7 @@ int main()
     std::ofstream (root / "Data" / "System" / "Sytrus.fst") << "x";
     CHECK (newInstancePreset (root, flex) == root / "Data" / "System" / "FLEX.fst");
     if (auto e = find (all, "Sytrus")) CHECK (! newInstancePreset (root, *e).has_value());
+    if (auto e = find (all, "Sytrus")) CHECK (e->relPath == "Plugins/Fruity/Generators/Sytrus/Sytrus_x64" PLUGIN_EXT); // saved in projects
 
     // FL Keys and the drum plugins start with their factory default.
     if (auto e = find (all, "FPC"))
@@ -267,7 +268,7 @@ int main()
         {
             if (p.user) continue; // whatever is in this computer's Documents
             if (p.name == "Test Deep") { ++native; CHECK (p.native && p.category == "Basses"); }
-            else if (p.name == "Test Plain") { ++fst; CHECK (! p.native); }
+            else if (p.name == "Test Plain") { ++fst; CHECK (! p.native && p.category.empty()); }
             else ++other;
         }
         CHECK (native == 1 && fst == 1 && other == 0);

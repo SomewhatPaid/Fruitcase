@@ -155,7 +155,7 @@ std::vector<FlPluginEntry> scanPlugins (const fs::path& flInstall)
                 FlPluginEntry e;
                 e.id = name;
                 e.dll = f.path();
-                e.relPath = fs::relative (f.path(), flInstall).generic_string();
+                e.relPath = f.path().lexically_relative (flInstall).generic_string();
                 e.generator = isGen;
                 applyHiddenList (e);
                 out.push_back (std::move (e));
@@ -216,7 +216,8 @@ void collectPresets (const fs::path& dir, const std::string& nativeExt, bool use
             PresetEntry p;
             p.native = native;
             p.name = it->path().stem().string();
-            p.category = fs::relative (it->path().parent_path(), dir).generic_string();
+            // Not fs::relative: it asks the disk several times per file, which took most of the loading time.
+            p.category = it->path().parent_path().lexically_relative (dir).generic_string();
             if (p.category == ".") p.category.clear();
             p.file = it->path();
             p.user = user;
