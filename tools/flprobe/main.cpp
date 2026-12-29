@@ -150,6 +150,7 @@ int main (int argc, char** argv)
     std::vector<double> rates; // --rates: re-prepare at each, as a validator does (pluginval: 22050,...,1234567.8)
     int showParams = 12;
     int testNote = 60;
+    int testChannel = 0;
     bool timing = false, setParams = false;
     std::string loadFile;
     bool aux = false; // --aux: a sidechain signal that goes on and off, and the extra outputs
@@ -173,6 +174,7 @@ int main (int argc, char** argv)
         else if (a == "--presets" && i + 1 < argc) presetSteps = std::atoi (argv[++i]);
         else if (a == "--params" && i + 1 < argc) showParams = std::atoi (argv[++i]);
         else if (a == "--note" && i + 1 < argc) testNote = std::atoi (argv[++i]); // MIDI note to play (default 60)
+        else if (a == "--channel" && i + 1 < argc) testChannel = std::clamp (std::atoi (argv[++i]), 1, 16) - 1; // its MIDI channel, 1-16 (default 1)
         else if (a == "--set-params") setParams = true; // each at 0, 0.5 and 1, as DAW automation does
         else if (a == "--aux") aux = true;
         else if (a == "--automate" && i + 1 < argc) automateSeconds = std::atoi (argv[++i]); // all parameters, from an audio thread
@@ -294,9 +296,9 @@ int main (int argc, char** argv)
         std::vector<float> l (block), r (block);
         float* out[] = { l.data(), r.data() };
         const float* in[] = { l.data(), r.data() };
-        if (info.isGenerator) plug->noteOn (testNote, 0.8f, 0);
+        if (info.isGenerator) plug->noteOn (testNote, 0.8f, testChannel);
         for (int b = 0; b < 8; ++b) plug->process (info.isGenerator ? nullptr : in, out, 2, block);
-        if (info.isGenerator) plug->noteOff (testNote, 0);
+        if (info.isGenerator) plug->noteOff (testNote, testChannel);
         plug->idle(); pump();
         std::printf ("rate %.4f: ok%s\n", rate, plug->isCrashed() ? "  CRASHED" : "");
     }
@@ -406,11 +408,11 @@ int main (int argc, char** argv)
             if (b % 8 == 0)
             {
                 render (0, block / 2);
-                plug->noteOn (testNote, 0.8f, 0);
+                plug->noteOn (testNote, 0.8f, testChannel);
                 render (block / 2, block - block / 2);
             }
             else render (0, block);
-            if (b % 8 == 4) plug->noteOff (testNote, 0);
+            if (b % 8 == 4) plug->noteOff (testNote, testChannel);
             song.ppqPosition += block * song.tempo / (60.0 * sr);
         }
         std::printf ("song position jumps in a steady song with 20 notes: %d (1 expected)\n", plug->songJumpsSent() - jumpsBefore);
@@ -429,11 +431,11 @@ int main (int argc, char** argv)
             float pk = 0.0f;
             std::vector<float> tail;
             render (0, at);
-            plug->noteOn (testNote, 0.8f, 0);
+            plug->noteOn (testNote, 0.8f, testChannel);
             render (at, block - at);
             tail.insert (tail.end(), l.begin() + at, l.end());
             for (int b = 0; b < sr / 2 / block; ++b) { render (0, block); tail.insert (tail.end(), l.begin(), l.end()); }
-            plug->noteOff (testNote, 0);
+            plug->noteOff (testNote, testChannel);
             for (float x : tail) pk = std::max (pk, std::abs (x));
             for (int i = 0; i < (int) tail.size(); ++i)
             {
@@ -465,13 +467,13 @@ int main (int argc, char** argv)
             }
             pump(); plug->idle(); pump();
             float pk = 0.0f;
-            if (info.isGenerator) plug->noteOn (testNote, 0.8f, 0);
+            if (info.isGenerator) plug->noteOn (testNote, 0.8f, testChannel);
             for (int b = 0; b < 40; ++b)
             {
                 plug->process (nullptr, out, 2, block);
                 for (int i = 0; i < block; ++i) pk = std::max ({ pk, std::abs (l[i]), std::abs (r[i]) });
             }
-            if (info.isGenerator) plug->noteOff (testNote, 0);
+            if (info.isGenerator) plug->noteOff (testNote, testChannel);
             std::printf ("  preset %2d %-30s peak %.4f%s\n", k, presets[(size_t) k].name.c_str(), pk, plug->isCrashed() ? "  CRASHED" : "");
         }
     }
@@ -541,8 +543,8 @@ int main (int argc, char** argv)
     if (delayEnv) Sleep ((DWORD) std::atoi (delayEnv));
     for (int pos = 0; pos < noteAt + sr * 2; pos += block)
     {
-        if (info.isGenerator && pos >= noteAt && pos - block < noteAt) plug->noteOn (testNote, 0.8f, 0);
-        if (info.isGenerator && pos >= noteAt + sr && pos - block < noteAt + sr) plug->noteOff (testNote, 0);
+        if (info.isGenerator && pos >= noteAt && pos - block < noteAt) plug->noteOn (testNote, 0.8f, testChannel);
+        if (info.isGenerator && pos >= noteAt + sr && pos - block < noteAt + sr) plug->noteOff (testNote, testChannel);
         for (int i = 0; i < block; ++i) { inL[i] = inR[i] = 0.3f * (float) std::sin (phase); phase += 2 * 3.14159265 * 220 / sr; }
         t.ppqPosition = pos * 2.0 / sr; // 120 BPM
         plug->setTransport (t);
@@ -611,7 +613,7 @@ int main (int argc, char** argv)
         // Destroy with a voice still sounding, as a validator or a DAW closing mid-note may.
         std::vector<float> l (block), r (block);
         float* out[] = { l.data(), r.data() };
-        plug->noteOn (testNote, 0.8f, 0);
+        plug->noteOn (testNote, 0.8f, testChannel);
         for (int b = 0; b < 8; ++b) plug->process (nullptr, out, 2, block);
         std::printf ("note held\n");
     }

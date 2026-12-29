@@ -126,7 +126,11 @@ consequences:
   That argument is 32-bit: the upper half of its stack slot is junk, so read it as an `int`.
 - **Some plugins use the old `REC_FromMIDI` scale, 0..65536** (GMS, Morphine, Minisynth, Toxic Biohazard); 2^30 overflows
   to a negative value there, which is how the host recognises them. `flprobe --set-params` checks every parameter.
-- Diagnostics: `flprobe --note N` plays a chosen note; `FRUITCASE_TRACE=1` also logs the plugin's vtable offsets.
+- **Note colours** (`FPV_GetColor`) are the MIDI channel, 0..15. Harmor and Harmless give some a special function (counted from 1, FL's manual,
+  "Special note colors"): 14 inverts legato, 15 inverts portamento, 16 sets the filter cutoff and makes no sound of its own;
+  in Harmor also 12 (arp priority) and 13 (bypass strum). So silence on channel 16 is correct there.
+- Diagnostics: `flprobe --note N` plays a chosen note, `--channel N` on a chosen MIDI channel (1-16);
+  `FRUITCASE_TRACE=1` also logs the plugin's vtable offsets.
 - **Release a voice before killing it.** Kepler keeps sounding forever when a held voice gets `Voice_Kill` without
   `Voice_Release` first (Ableton's stop sends "all notes off"). Sytrus, Harmor and 3x Osc go silent either way.
 - **Kill every voice before `DestroyObject`.** Sytrus destroyed with a voice still alive shows a modal

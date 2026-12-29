@@ -72,6 +72,8 @@ Known limitations:
   sound: when you reopen the project, they start with their default sound. That's a limit of the plugin's demo.
 * The mod wheel and other MIDI controllers only reach FL plugins that read MIDI themselves (Fruity LSD, Pitcher).
   For the others, map the controller to a Fruitcase parameter in your DAW, like "Link to controller" in FL.
+* Harmor and Harmless don't play notes on MIDI channel 16: as with note colour 16 in FL Studio, those notes set the filter
+  cutoff instead. Channels 14 and 15 (in Harmor also 12 and 13) have special functions too. Use channel 1 for normal notes.
 * ZGameEditor Visualizer's picture can go black after playing for a while.
 * Undo (Ctrl+Z) in Ableton: several moves of the same FL knob in a row are undone together as one step.
 * macOS isn't supported yet.
