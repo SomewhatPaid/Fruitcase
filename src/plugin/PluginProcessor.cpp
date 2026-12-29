@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
+#include "UiScaleSetting.h"
 #include "PluginEditor.h"
 #include "Trace.h"
 #include "state/Fst.h"
@@ -130,7 +131,7 @@ bool FruitcaseProcessor::loadPlugin (const flhost::FlPluginEntry& entry, const s
 
     trace::text (this, "loadPlugin", juce::String (entry.id) + (stateToRestore != nullptr ? " (restore)" : " (new)"));
     std::string err;
-    auto p = flhost::HostedPlugin::load (entry.dll, *flDir, makeCallbacks(), &err);
+    auto p = flhost::HostedPlugin::load (entry.dll, *flDir, makeCallbacks(), &err, uiscalesetting::get());
     if (! p)
     {
         lastError = "Could not load " + juce::String (entry.id) + ": " + juce::String (err);

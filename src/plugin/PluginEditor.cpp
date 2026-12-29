@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "UiScaleSetting.h"
 
 #include <map>
 #include <utility>
@@ -61,7 +62,8 @@ FruitcaseEditor::FruitcaseEditor (FruitcaseProcessor& p) : AudioProcessorEditor 
     processor.onHostedEditorResized = [this] (int w, int h) { fitToHostedEditor (w, h); };
 
     knobMovesShown = processor.getKnobMoves();
-    setSize (720, kBarHeight + 200);
+    uiScale = uiscalesetting::get();
+    setSize (juce::roundToInt (720 * barScale()), juce::roundToInt ((kBarHeight + 200) * barScale()));
     refresh();
     processor.getUpdates().editorOpened();
     refreshUpdateButton();
@@ -80,11 +82,13 @@ void FruitcaseEditor::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
     g.setColour (colours::bar);
-    g.fillRect (getLocalBounds().removeFromTop (kBarHeight));
+    g.fillRect (getLocalBounds().removeFromTop (barHeight()));
 
     if (! hostedEditorOpen)
     {
-        auto area = getLocalBounds().withTrimmedTop (kBarHeight).reduced (24);
+        const float k = barScale();
+        g.addTransform (juce::AffineTransform::scale (k));
+        auto area = juce::Rectangle<int> ((int) (getWidth() / k), (int) (getHeight() / k)).withTrimmedTop (kBarHeight).reduced (24);
         g.setColour (colours::accent);
         g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
         const bool crashed = processor.hasCrashed();
@@ -102,11 +106,17 @@ void FruitcaseEditor::paint (juce::Graphics& g)
 
 void FruitcaseEditor::resized()
 {
-    auto bar = getLocalBounds().removeFromTop (kBarHeight).reduced (8, 7);
+    // The bar is laid out at 100 % and enlarged as a whole.
+    const float k = barScale();
+    for (auto* c : std::initializer_list<juce::Component*> { &picker, &presetButton, &prevButton, &nextButton, &saveButton,
+                                                             &updateButton, &moreButton, &reloadButton, &status })
+        c->setTransform (juce::AffineTransform::scale (k));
+    const int width = (int) (getWidth() / k);
+    auto bar = juce::Rectangle<int> (width, kBarHeight).reduced (8, 7);
     moreButton.setBounds (bar.removeFromRight (30));
     bar.removeFromRight (4);
     // In a narrow window the update button takes some width from the pickers, so the status stays readable.
-    const bool tight = updateButton.isVisible() && getWidth() < 800;
+    const bool tight = updateButton.isVisible() && width < 800;
     if (updateButton.isVisible())
     {
         updateButton.setBounds (bar.removeFromRight (124));
@@ -124,7 +134,7 @@ void FruitcaseEditor::resized()
     reloadButton.setBounds (24, kBarHeight + 24 + 36 + 60 + 8, 120, 30); // below the text drawn by paint
     if (hostedEditorOpen)
         if (auto* h = processor.getHosted())
-            h->moveEditor (0, (int) std::lround (kBarHeight * physicalScale()));
+            h->moveEditor (0, (int) std::lround (barHeight() * physicalScale()));
 }
 
 void FruitcaseEditor::refresh()
@@ -174,6 +184,7 @@ void FruitcaseEditor::changeListenerCallback (juce::ChangeBroadcaster* source)
 
 void FruitcaseEditor::timerCallback()
 {
+    if (const double now = physicalScale(); std::exchange (scaleShown, now) != now && uiScale > 0) showUiScale (uiScale);
     if (! hostedEditorOpen && processor.getHosted() != nullptr) attachHostedEditor();
     if (std::exchange (knobMovesShown, processor.getKnobMoves()) != processor.getKnobMoves())
         if (const auto text = processor.getMovedKnobText(); text.isNotEmpty()) showNotice (text, 3000);
@@ -254,7 +265,7 @@ void FruitcaseEditor::showMoreMenu()
 {
     auto& u = processor.getUpdates();
     const bool automatic = u.isAutomatic();
-    enum { check = 1, toggle, website, bendBase = 100 }; // bendBase + semitones
+    enum { check = 1, toggle, website, bendBase = 100, scaleBase = 1000 }; // bendBase + semitones, scaleBase + percent
     juce::PopupMenu menu;
     menu.addSectionHeader ("Fruitcase " + u.getCurrentVersion());
     if constexpr (FruitcaseProcessor::isInstrument())
@@ -266,6 +277,13 @@ void FruitcaseEditor::showMoreMenu()
         menu.addSubMenu ("Pitch bend range", bend);
         menu.addSeparator();
     }
+    juce::PopupMenu scales;
+    const int scale = uiscalesetting::get();
+    scales.addItem (scaleBase, "Automatic", true, scale == 0);
+    for (int percent : uiscalesetting::kChoices)
+        scales.addItem (scaleBase + percent, juce::String (percent) + "%", true, percent == scale);
+    menu.addSubMenu ("UI scale", scales);
+    menu.addSeparator();
     menu.addItem (check, "Check for updates now", u.getState() == update::UpdateChecker::State::idle);
     menu.addItem (toggle, "Check for updates daily", true, automatic);
     menu.addSeparator();
@@ -280,7 +298,17 @@ void FruitcaseEditor::showMoreMenu()
                                 updates.checkNow();
                                 safe->showNotice ("Checking for updates...");
                             }
-                            if (result > bendBase) safe->processor.setBendRange (result - bendBase);
+                            if (result > bendBase && result < scaleBase) safe->processor.setBendRange (result - bendBase);
+                            if (result >= scaleBase)
+                            {
+                                if (uiscalesetting::set (result - scaleBase))
+                                {
+                                    safe->showUiScale (result - scaleBase);
+                                    if (safe->processor.getHosted() != nullptr) safe->showNotice ("Restart your DAW to resize FL plugins");
+                                }
+                                else
+                                    safe->showNotice ("The setting couldn't be saved");
+                            }
                             if (result == toggle) updates.setAutomatic (! automatic);
                             if (result == website) juce::URL (update::releasesPageUrl()).launchInDefaultBrowser();
                         });
@@ -360,6 +388,25 @@ double FruitcaseEditor::physicalScale() const
     return 1.0;
 }
 
+// FL's sizes count from 100 % = 96 dpi, whatever Windows' display scale is; the DAW's scale is already in physicalScale.
+float FruitcaseEditor::barScale() const
+{
+    return uiScale > 0 ? (float) (uiScale / 100.0 / physicalScale()) : 1.0f;
+}
+
+int FruitcaseEditor::barHeight() const { return juce::roundToInt (kBarHeight * barScale()); }
+
+void FruitcaseEditor::showUiScale (int percent)
+{
+    uiScale = percent;
+    int w = 0, h = 0;
+    auto* hosted = processor.getHosted();
+    if (hostedEditorOpen && hosted != nullptr && hosted->editorSize (w, h)) fitToHostedEditor (w, h);
+    else setSize (juce::roundToInt (720 * barScale()), juce::roundToInt ((kBarHeight + 200) * barScale()));
+    resized(); // the size may be the same as before
+    repaint();
+}
+
 void FruitcaseEditor::attachHostedEditor()
 {
     auto* h = processor.getHosted();
@@ -370,7 +417,7 @@ void FruitcaseEditor::attachHostedEditor()
     if (! hostedEditorOpen) return;
     attachedPlugin = h;
 
-    h->moveEditor (0, (int) std::lround (kBarHeight * physicalScale()));
+    h->moveEditor (0, (int) std::lround (barHeight() * physicalScale()));
     int w = 0, hh = 0;
     if (h->editorSize (w, hh)) fitToHostedEditor (w, hh);
     repaint();
@@ -387,7 +434,7 @@ void FruitcaseEditor::detachHostedEditor()
 void FruitcaseEditor::fitToHostedEditor (int physicalW, int physicalH)
 {
     const double s = physicalScale();
-    setSize (std::max (720, (int) std::ceil (physicalW / s)), kBarHeight + (int) std::ceil (physicalH / s));
+    setSize (std::max (juce::roundToInt (720 * barScale()), (int) std::ceil (physicalW / s)), barHeight() + (int) std::ceil (physicalH / s));
 }
 
 } // namespace fruitcase

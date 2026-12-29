@@ -28,6 +28,9 @@ private:
     void detachHostedEditor();
     void fitToHostedEditor (int physicalW, int physicalH);
     double physicalScale() const;
+    float barScale() const;  // size of Fruitcase's own bar and text, relative to the DAW's
+    int barHeight() const;
+    void showUiScale (int percent);
 
     FruitcaseProcessor& processor;
     void showPresetMenu();
@@ -43,6 +46,8 @@ private:
     juce::TextButton presetButton { "Presets" }, prevButton { "<" }, nextButton { ">" }, saveButton { "Save" };
     juce::TextButton updateButton, moreButton { "..." }, reloadButton { "Reload" };
     juce::TooltipWindow tooltips { this };
+    double scaleShown = 1.0; // physicalScale the bar was laid out for; known once there's a native window
+    int uiScale = 0; // percent, 0 = automatic
     int noticeTicks = 0;
     int knobMovesShown = 0;
     bool askedForCheck = false; // only a check the user asked for reports "up to date" or a failure

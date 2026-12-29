@@ -68,8 +68,10 @@ public:
 
     // Loads an FL plugin DLL. `flInstallDir` is the FL Studio folder (for the plugin's data files).
     // Call from the GUI/message thread. Returns nullptr and sets `error` on failure.
+    // `uiScalePercent`: the size of the plugin's window, 0 = automatic. FL plugins read it when their DLL loads, so one
+    // that's still loaded keeps its size. Some (FLEX, Maximus, Sytrus, Harmor) stay loaded until the process ends.
     static HostedPluginPtr load (const std::filesystem::path& dll, const std::filesystem::path& flInstallDir,
-                                 HostCallbacks callbacks, std::string* error = nullptr);
+                                 HostCallbacks callbacks, std::string* error = nullptr, int uiScalePercent = 0);
 
     // Called instead of the destructor when the plugin is no longer needed. The timers and threads of a crashed plugin
     // go on and call its host, so that one is never deleted.

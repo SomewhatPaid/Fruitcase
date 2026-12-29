@@ -58,6 +58,12 @@ consequences:
   HKLM) and loads `QuickFontCache_x64.dll` and others from the `Shared` folder beside that path. With a missing or outdated value it
   shows "QuickFontCache DLL not found!" and its DLL doesn't load (error 1114). `EnginePath.h` then answers that value within the
   process; FLEX and Patcher ask again after loading. A good value is left alone, and the registry is never written.
+- **Window size**: while its DLL loads, an FL plugin reads `Main PPI`, `Popups PPI` and `Toolbars PPI` (text; 96 = 100 %, 0 = automatic,
+  from the display's scale if the process is DPI-aware) from `Software\Image-Line\Shared\General`. For "UI scale" `UiScale.h` answers
+  them on the loading thread while Fruitcase loads a plugin; the registry is never written. Later changes have no effect on a loaded DLL,
+  and FLEX, Maximus, Sytrus and Harmor stay loaded after their last instance is gone. At 144, 129 of 141 plugins are exactly 1.5 times as
+  large; Autogun, FL Slayer and Fruity Big Clock round to whole steps (120 = 100 %, 144 = 200 %); GMS, Hardcore, Minisynth, Pitcher,
+  Toxic Biohazard and Fruity Wrapper ignore it. `flprobe --ui-scale 150 --shot x.bmp` shows it, `--rescale` tests a change.
 - **`0x415` = the "Packs" folder** (FLEX keeps its sound packs in `<Packs>\FLEX\Packs\*.flexpack|*.flex2pack`;
   its "Permission error ... FLEX -> Packs folder" text names it). FLEX asks the short form with flags 0, 1
   and 2 and lists the packs it finds under each answer. Answers: flag 0 (and 2) = FL's user data

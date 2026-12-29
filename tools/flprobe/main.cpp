@@ -10,6 +10,7 @@
 #include "FileTrace.h"
 #include "flhost/FlInstall.h"
 #include "flhost/HostedPlugin.h"
+#include "flhost/win/UiScale.h"
 #include "state/Flbr.h"
 #include "state/Fst.h"
 
@@ -33,6 +34,35 @@ static void pump()
 {
     MSG msg;
     while (PeekMessageW (&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage (&msg); DispatchMessageW (&msg); }
+}
+
+// --shot: the editor as a .bmp file.
+static bool saveShot (HWND window, int w, int h, const std::string& path)
+{
+    const HDC screen = GetDC (nullptr), dc = CreateCompatibleDC (screen);
+    BITMAPINFO bi {};
+    bi.bmiHeader = { sizeof (BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0 };
+    void* bits = nullptr;
+    const HBITMAP bmp = CreateDIBSection (screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    bool ok = false;
+    if (bmp != nullptr)
+    {
+        const auto old = SelectObject (dc, bmp);
+        ok = PrintWindow (window, dc, 2 /* PW_RENDERFULLCONTENT */) != 0;
+        GdiFlush();
+        const DWORD bytes = (DWORD) (w * h * 4);
+        BITMAPFILEHEADER fh { 0x4d42, (DWORD) (sizeof (BITMAPFILEHEADER) + sizeof (BITMAPINFOHEADER)) + bytes, 0, 0,
+                              (DWORD) (sizeof (BITMAPFILEHEADER) + sizeof (BITMAPINFOHEADER)) };
+        std::ofstream f (path, std::ios::binary);
+        f.write ((const char*) &fh, sizeof (fh)); f.write ((const char*) &bi.bmiHeader, sizeof (BITMAPINFOHEADER));
+        f.write ((const char*) bits, bytes);
+        ok = ok && f.good();
+        SelectObject (dc, old);
+        DeleteObject (bmp);
+    }
+    DeleteDC (dc);
+    ReleaseDC (nullptr, screen);
+    return ok;
 }
 
 static void writeWav (const std::string& path, const std::vector<float>& l, const std::vector<float>& r, int sr)
@@ -157,12 +187,18 @@ int main (int argc, char** argv)
     bool saveWhileAutomating = false;
     int automateSeconds = 0;
     bool onScreen = false;
+    int uiScale = 0; // --ui-scale: size of the plugin's window in percent, 0 = automatic
+    int rescale = 0; // --rescale: load it at this size too, beside the first one and again after both are gone
+    std::string shotPath; // --shot: a picture of the editor (.bmp)
     std::vector<std::pair<int, float>> paramValues; // --param <index>=<0..1>
     bool withEditor = false, showPopups = false, newInstance = false, holdNote = false;
     for (int i = 1; i < argc; ++i)
     {
         std::string a = argv[i];
         if (a == "--editor") withEditor = true;
+        else if (a == "--ui-scale" && i + 1 < argc) uiScale = std::atoi (argv[++i]);
+        else if (a == "--rescale" && i + 1 < argc) rescale = std::atoi (argv[++i]);
+        else if (a == "--shot" && i + 1 < argc) { shotPath = argv[++i]; withEditor = true; }
         else if (a == "--show-popups") showPopups = true; // let plugin message boxes appear (they block)
         else if (a == "--state" && i + 1 < argc) statePath = argv[++i];
         else if (a == "--save-state" && i + 1 < argc) saveStatePath = argv[++i]; // FLBR v3, as Fruitcase saves it
@@ -227,8 +263,9 @@ int main (int argc, char** argv)
     const bool patch = fileTrace || ! showPopups;
     filetrace::logFiles = fileTrace;
     auto patchImports = [&] { if (patch) filetrace::patchAll(); };
-    if (patch)
+    if (patch && rescale == 0) // --rescale needs the DLL to go away in between
     {
+        const flhost::uiscale::Scope scale (uiScale); // read when the DLL loads
         // The plugin DLL isn't loaded yet: load it once (without running it) so its imports can be patched.
         LoadLibraryExW (entry->dll.wstring().c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
         patchImports();
@@ -249,7 +286,29 @@ int main (int argc, char** argv)
         pump();
         std::printf ("cycle %d: created and destroyed\n", k);
     }
-    auto plug = flhost::HostedPlugin::load (entry->dll, *fl, cb, &err);
+    if (rescale > 0)
+    {
+        const HWND parent = CreateWindowExW (WS_EX_TOOLWINDOW, L"STATIC", L"flprobe", WS_POPUP | WS_VISIBLE, -4000, -4000, 1200, 900,
+                                             nullptr, nullptr, GetModuleHandleW (nullptr), nullptr);
+        const auto open = [&] (const char* what, int percent) {
+            auto p = flhost::HostedPlugin::load (entry->dll, *fl, cb, &err, percent);
+            patchImports();
+            int w = 0, h = 0;
+            if (p && p->openEditor (parent)) p->editorSize (w, h);
+            std::printf ("rescale: %s at %d%%: %d x %d\n", what, percent, w, h);
+            for (int i = 0; p && i < 10; ++i) { p->idle(); pump(); Sleep (30); }
+            return p;
+        };
+        {
+            auto first = open ("first", uiScale);
+            auto second = open ("second beside it", rescale);
+        }
+        pump();
+        std::printf ("rescale: its DLL is %s\n", GetModuleHandleW (entry->dll.c_str()) != nullptr ? "still loaded" : "unloaded");
+        open ("again after both are gone", rescale).reset();
+        DestroyWindow (parent);
+    }
+    auto plug = flhost::HostedPlugin::load (entry->dll, *fl, cb, &err, uiScale);
     patchImports();
     if (! plug) { std::printf ("load failed: %s\n", err.c_str()); return 1; }
 
@@ -282,6 +341,17 @@ int main (int argc, char** argv)
                                         onScreen ? 40 : -4000, onScreen ? 40 : -4000, 1200, 900, nullptr, nullptr, GetModuleHandleW (nullptr), nullptr);
         std::printf ("editor: %s\n", plug->openEditor (editorParent) ? "open" : "not opened");
         for (int i = 0; i < 33; ++i) { plug->idle(); pump(); Sleep (30); patchImports(); }
+        int w = 0, h = 0;
+        if (plug->editorSize (w, h))
+        {
+            std::printf ("editor size: %d x %d\n", w, h);
+            if (! shotPath.empty())
+            {
+                SetWindowPos (editorParent, nullptr, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                for (int i = 0; i < 10; ++i) { plug->idle(); pump(); Sleep (30); }
+                std::printf ("editor picture: %s\n", saveShot (editorParent, w, h, shotPath) ? "saved" : "failed");
+            }
+        }
     }
 
     for (int i = 0; i < std::min (showParams, plug->numParams()); ++i)

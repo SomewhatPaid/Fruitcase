@@ -4,6 +4,10 @@ All notable changes to Fruitcase. The format follows [Keep a Changelog](https://
 and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- UI scale: the "..." menu makes the FL plugins' windows and Fruitcase's top bar larger (100%, 125%, 150% or 200%). It's one setting for
+  all of Fruitcase and doesn't change FL Studio's own. Restart your DAW after changing it. Autogun, FL Slayer and Fruity Big Clock only
+  know whole steps (150% gives 200%), and GMS, Hardcore, Minisynth, Pitcher, Toxic Biohazard and Fruity Wrapper keep their size.
 
 ## [0.1.6] - 2026-12-29
 ### Added

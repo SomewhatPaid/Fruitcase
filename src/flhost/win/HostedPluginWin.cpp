@@ -14,6 +14,7 @@
 
 #include "DragFiles.h"
 #include "EnginePath.h"
+#include "UiScale.h"
 #include "../FlInstall.h"
 #include "../TransistorBass.h"
 #include "../HostedPlugin.h"
@@ -1904,13 +1905,14 @@ intptr_t WinHostedPlugin::hostDispatcher (intptr_t id, intptr_t index, intptr_t 
 } // namespace
 
 HostedPluginPtr HostedPlugin::load (const fs::path& dll, const fs::path& flInstallDir,
-                                    HostCallbacks callbacks, std::string* error)
+                                    HostCallbacks callbacks, std::string* error, int uiScalePercent)
 {
     // Let the plugin find its own dependencies (its folder, FL's Shared folder) without changing
     // the DAW's global DLL search path more than adding FL's Shared directory.
     static const DLL_DIRECTORY_COOKIE sharedCookie = AddDllDirectory ((flInstallDir / "Shared").c_str());
     (void) sharedCookie;
     if (const auto note = enginepath::ensure (flInstallDir); ! note.empty() && callbacks.log) callbacks.log (note);
+    const uiscale::Scope scale (uiScalePercent);
 
     HMODULE m = LoadLibraryExW (dll.c_str(), nullptr,
                                 LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);

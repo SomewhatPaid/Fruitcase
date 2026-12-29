@@ -8,12 +8,14 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "flhost/win/EnginePath.h"
+#include "flhost/win/UiScale.h"
 #endif
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <thread>
 
 namespace fs = std::filesystem;
 using namespace fruitcase::flhost;
@@ -117,6 +119,35 @@ static void testEnginePath (const fs::path& root)
         RegCloseKey (key);
     }
     CHECK (RegOpenKeyExW (HKEY_CURRENT_USER, L"Software\\Fruitcase no such key", 0, KEY_READ, &key) == ERROR_FILE_NOT_FOUND);
+}
+
+// FL plugins get the chosen window size only while Fruitcase loads them, and only on that thread.
+static void testUiScale()
+{
+    const auto read = [] (const wchar_t* name) -> std::wstring {
+        HKEY key = nullptr;
+        if (RegOpenKeyExW (HKEY_CURRENT_USER, L"Software", 0, KEY_READ, &key) != ERROR_SUCCESS) return L"no key";
+        wchar_t text[32] {};
+        DWORD size = sizeof (text) - sizeof (wchar_t), type = 0;
+        const auto result = RegQueryValueExW (key, name, nullptr, &type, (LPBYTE) text, &size);
+        RegCloseKey (key);
+        return result == ERROR_SUCCESS && type == REG_SZ ? text : L"";
+    };
+    CHECK (read (L"Main PPI").empty());
+    {
+        const uiscale::Scope scope (150);
+        CHECK (read (L"Main PPI") == L"144" && read (L"Popups PPI") == L"144" && read (L"toolbars ppi") == L"144");
+        CHECK (read (L"True PPI").empty());
+        std::wstring other = L"?";
+        std::thread ([&] { other = read (L"Main PPI"); }).join();
+        CHECK (other.empty());
+        {
+            const uiscale::Scope automatic (0);
+            CHECK (read (L"Main PPI").empty());
+        }
+        CHECK (read (L"Main PPI") == L"144");
+    }
+    CHECK (read (L"Main PPI").empty());
 }
 
 // Several FL versions side by side: the newest 64-bit one counts, not the last by name.
@@ -270,6 +301,7 @@ int main()
 #if defined(_WIN32)
     testNewestInstall (root);
     testEnginePath (root);
+    testUiScale();
 #endif
 
     fs::remove_all (root, ec);
