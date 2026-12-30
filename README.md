@@ -9,8 +9,9 @@
 Use the FL Studio plugins installed on your computer (Sytrus, Harmor, FLEX, the Fruity effects, …) in any
 DAW, as VST3 or CLAP plugins.
 
-**On a Mac?** Fruitcase is Windows only for now. Try [FL Plugin Wrapper for Mac](https://github.com/sickbreakdowns/FL-Plugin-Wrapper-for-Mac) by sickbreakdowns, a
-separate project that runs FL Studio's plugins as Audio Units.
+**On a Mac?** Fruitcase is Windows only for now. Try [FL Plugin Wrapper for Mac](https://github.com/sickbreakdowns/FL-Plugin-Wrapper-for-Mac) by sickbreakdowns, which
+runs FL Studio's plugins as Audio Units. It's an independent project by a developer I don't know personally. I'm not
+involved in it and can't take responsibility for it, so please send questions and bug reports to its own GitHub page.
 
 ![Harmor and Gross Beat running in Ableton Live 12 through Fruitcase](docs/images/ableton.png)
 
