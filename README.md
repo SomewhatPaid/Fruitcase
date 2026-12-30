@@ -26,6 +26,9 @@ patches or fakes a plugin's licence checks. It isn't a way to get FL plugins wit
 * FL Studio, installed on the same computer. Tested with FL Studio 2026; older versions (20 and up) may work
 * A DAW that loads VST3 or CLAP plugins
 
+**Pro Tools** isn't supported: it only loads AAX plugins, and Fruitcase has no AAX version yet. An AAX plugin that hosts
+VST3 plugins, such as Blue Cat's PatchWork, may work as a bridge, but this hasn't been tested.
+
 ## Install
 1. Download `Fruitcase-Setup-<version>.exe` from [Releases](https://github.com/SomewhatPaid/Fruitcase/releases).
 2. Close your DAW.
