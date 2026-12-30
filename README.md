@@ -9,6 +9,9 @@
 Use the FL Studio plugins installed on your computer (Sytrus, Harmor, FLEX, the Fruity effects, …) in any
 DAW, as VST3 or CLAP plugins.
 
+**On a Mac?** Fruitcase is Windows only for now. Try [FL Plugin Wrapper for Mac](https://github.com/sickbreakdowns/FL-Plugin-Wrapper-for-Mac) by sickbreakdowns, a
+separate project that runs FL Studio's plugins as Audio Units.
+
 ![Harmor and Gross Beat running in Ableton Live 12 through Fruitcase](docs/images/ableton.png)
 
 * **Fruitcase Instrument** hosts an FL generator.
@@ -78,7 +81,7 @@ Known limitations:
 * Harmor and Harmless don't play notes on MIDI channel 16: as with note colour 16 in FL Studio, those notes set the filter
   cutoff instead. Channels 14 and 15 (in Harmor also 12 and 13) have special functions too. Use channel 1 for normal notes.
 * Undo (Ctrl+Z) in Ableton: several moves of the same FL knob in a row are undone together as one step.
-* macOS isn't supported yet.
+* macOS isn't supported yet. [FL Plugin Wrapper for Mac](https://github.com/sickbreakdowns/FL-Plugin-Wrapper-for-Mac) is a separate project for it.
 
 See the [roadmap](docs/ROADMAP.md) for what's next, and [Issues](https://github.com/SomewhatPaid/Fruitcase/issues)
 to report a problem.
