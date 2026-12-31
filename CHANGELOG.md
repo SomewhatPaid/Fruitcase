@@ -18,6 +18,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - FLEX: with "Browse mode" set to "Double column", the right side of its window was cut off. The window now grows and shrinks with FLEX's
   layout. Gross Beat, Sytrus and a few others were cut off by some pixels too.
 - Removing Newtone or Newtime, or a Fruitcase with one of them loaded, could crash the DAW.
+- Gross Beat: the line that shows the position in its window jumped to a wrong place when the DAW's loop started over, or when playback
+  started later in the song (#13).
 
 ## [0.1.6] - 2026-12-29
 ### Added

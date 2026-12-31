@@ -1887,16 +1887,9 @@ intptr_t WinHostedPlugin::hostDispatcher (intptr_t id, intptr_t index, intptr_t 
         {
             if (value == 0) return 0;
             auto* t = reinterpret_cast<PFPTime> (value);
-            const double beats = host.ppq.load();
-            if (host.isTransistorBass)
-            {
-                t->t = transistorbass::songTime (index, beats, transport.tempo);
-                t->t2 = 0.0;
-                return 0;
-            }
-            t->t = index == 0 ? beats : beats * 60000.0 / transport.tempo;
+            t->t = songTime (index, host.ppq.load(), transport.tempo);
             t->t2 = 0.0;
-            return 1;
+            return host.isTransistorBass ? 0 : 1;
         }
         case FHD_GetTimeMul:        return host.isTransistorBass ? transistorbass::timeMultiplier() : 0;
         case FHD_GetPathManager:

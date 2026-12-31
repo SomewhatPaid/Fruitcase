@@ -131,6 +131,10 @@ consequences:
   one per MIDI event. Otherwise the next block looks like a jump and every note sends `FPD_SongPosChanged`.
   `flprobe --timing` counts these, and measures the delay from note-on to sound (under 2 ms for Harmor, Transistor
   Bass and percussive Sytrus presets, at any place in the block).
+- **`FHD_GetMixingTime` (36) and `FHD_GetPlaybackTime` (37) have a format the SDK header doesn't list: 4 = ticks** (96 per
+  quarter note). Gross Beat asks for it in every block and places the line in its window by it; Harmor, Sytrus, Slicex, Ogun, Autogun,
+  Fruity Love Philter and Fruity Peak Controller ask for it too. Only the low byte is the format: Fruity Big Clock and
+  Fruity Dance set flags in the upper bits.
 - **Path id `0x3f3` is the "Plugin presets" folder**, with e.g. `Generators\Morphine` as `extra`. Short form flag 1 = FL's
   factory presets, 0 = the user's, 2 = unknown (no answer). `EnumFiles` passes the same choice as `1 << flag`.
   That argument is 32-bit: the upper half of its stack slot is junk, so read it as an `int`.

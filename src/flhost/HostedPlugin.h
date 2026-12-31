@@ -57,6 +57,18 @@ struct HostCallbacks
 constexpr float voiceKeyCents (int midiNote) { return (float) (midiNote * 100); }
 constexpr float voicePitchCents (int midiNote) { return (float) ((midiNote - 60) * 100); }
 
+// The answer to FHD_GetMixingTime / FHD_GetPlaybackTime. The low byte of format is one of the SDK's GT_ values, the rest are flags (GT_LocalTime).
+// Ticks aren't in the public SDK header; Gross Beat, Harmor and Sytrus ask for them.
+inline double songTime (std::intptr_t format, double beats, double bpm)
+{
+    switch (format & 0xff)
+    {
+        case 1: case 2: case 3: return beats * 60000.0 / bpm; // milliseconds
+        case 4:                 return beats * 96.0;          // ticks
+        default:                return beats;
+    }
+}
+
 class HostedPlugin;
 struct RetirePlugin { void operator() (HostedPlugin*) const; };
 using HostedPluginPtr = std::unique_ptr<HostedPlugin, RetirePlugin>;

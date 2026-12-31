@@ -27,17 +27,6 @@ inline void computeLRVol (float& left, float& right, float pan, float volume)
     right = volume * std::sin (angle);
 }
 
-// The answer to FHD_GetMixingTime / FHD_GetPlaybackTime. The low byte of format is one of the SDK's GT_ values.
-inline double songTime (std::intptr_t format, double beats, double bpm)
-{
-    switch (format & 0xff)
-    {
-        case 1: case 2: case 3: return beats * 60000.0 / bpm; // milliseconds
-        case 4:                 return beats * 96.0;          // ticks
-        default:                return beats;
-    }
-}
-
 // The answer to FHD_GetTimeMul: normal speed, as the bits of a float.
 inline std::intptr_t timeMultiplier()
 {
