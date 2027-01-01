@@ -13,6 +13,8 @@ What's planned for Fruitcase, roughly in order. See the [changelog](../CHANGELOG
 * AAX for Pro Tools (needs Avid signing).
 
 ## Done
+* **v0.1.7** (2027-01-01): your own samples in Fruity Granulizer, Slicer, Wave Traveller and 3x Osc, the mod wheel can move a knob,
+  UI scale, faster loading, less memory.
 * **v0.1.6** (2026-12-29): plugins load when Windows has a wrong entry for FL Studio's folder, crashed plugins keep their settings
   and can be reloaded, FLEX packs in folders with accented or non-Latin names.
 * **v0.1.5** (2026-12-25): the installer offers to close a DAW that still has Fruitcase loaded.
