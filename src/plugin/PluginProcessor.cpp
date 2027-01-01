@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
+#include "FlFolderSetting.h"
 #include "UiScaleSetting.h"
 #include "PluginEditor.h"
 #include "Trace.h"
@@ -39,6 +40,8 @@ juce::AudioProcessor::BusesProperties FruitcaseProcessor::makeBuses()
     }
 }
 
+static std::filesystem::path toPath (const juce::String& s) { return std::filesystem::path (s.toWideCharPointer()); }
+
 FruitcaseProcessor::FruitcaseProcessor() : AudioProcessor (makeBuses())
 {
     for (int i = 0; i < kNumSlots; ++i)
@@ -49,17 +52,48 @@ FruitcaseProcessor::FruitcaseProcessor() : AudioProcessor (makeBuses())
         addParameter (p.release());
     }
 
-    flDir = flhost::findFlInstall();
-    if (flDir)
-        for (auto& e : flhost::scanPlugins (*flDir))
-        {
-            if (e.generator != isInstrument() || ! e.restorable) continue;
-            if (e.unsupportedReason.empty()) available.push_back (e);
-            restorable.push_back (std::move (e));
-        }
+    flDir = flhost::findFlInstall (toPath (flfoldersetting::get()));
+    scanFlPlugins();
 
     loadTestPluginFromEnvironment();
     startTimerHz (30);
+}
+
+void FruitcaseProcessor::scanFlPlugins()
+{
+    available.clear();
+    restorable.clear();
+    if (! flDir) return;
+    for (auto& e : flhost::scanPlugins (*flDir))
+    {
+        if (e.generator != isInstrument() || ! e.restorable) continue;
+        if (e.unsupportedReason.empty()) available.push_back (e);
+        restorable.push_back (std::move (e));
+    }
+}
+
+juce::File FruitcaseProcessor::getFlFolder() const
+{
+    return flDir ? juce::File (juce::String (flDir->wstring().c_str())) : juce::File();
+}
+
+FruitcaseProcessor::FlFolderResult FruitcaseProcessor::chooseFlFolder (const juce::File& picked)
+{
+    const auto found = flhost::flInstallNear (toPath (picked.getFullPathName()));
+    if (! found) return FlFolderResult::noFlStudio;
+    if (! flfoldersetting::set (juce::String (found->wstring().c_str()))) return FlFolderResult::notSaved;
+    if (flDir) return *flDir == *found ? FlFolderResult::inUse : FlFolderResult::afterRestart;
+
+    flDir = found;
+    scanFlPlugins();
+    lastError.clear();
+    if (savedBlob.getSize() > 0) // the project's plugin couldn't be loaded before
+    {
+        const auto blob = savedBlob;
+        setStateInformation (blob.getData(), (int) blob.getSize());
+    }
+    sendChangeMessage();
+    return FlFolderResult::inUse;
 }
 
 // Test hook for validators such as pluginval, which always start from a fresh instance: when the
@@ -921,7 +955,7 @@ juce::String FruitcaseProcessor::getStatusText() const
     if constexpr (trace::enabled)
         if (lastError.isEmpty()) return "TRACE BUILD (not for release) - " + juce::String (hosted ? hosted->info().longName : "");
     if (lastError.isNotEmpty()) return lastError;
-    if (! flDir) return "FL Studio installation not found";
+    if (! flDir) return "FL Studio not found";
     if (uiscalesetting::needsRestart()) return "Restart your DAW to change the UI scale";
     if (takesSample() && (hosted->info().shortName == "Granulizer") && getSampleName().isEmpty())
         return "Drop a sample on this window, or pick one in the \"...\" menu";

@@ -94,6 +94,11 @@ if(FRUITCASE_BUILD_PLUGINS)
         target_include_directories(samplecheck PRIVATE src $<TARGET_PROPERTY:FruitcaseInstrument,INCLUDE_DIRECTORIES>)
         target_compile_definitions(samplecheck PRIVATE $<TARGET_PROPERTY:FruitcaseInstrument,COMPILE_DEFINITIONS>)
         target_link_libraries(samplecheck PRIVATE FruitcaseInstrument fruitcase_state fruitcase_flhost ole32 shell32)
+        # FL Studio on another drive, not found, and chosen by hand. Needs FL Studio too.
+        add_executable(foldercheck tools/foldercheck/main.cpp)
+        target_include_directories(foldercheck PRIVATE src $<TARGET_PROPERTY:FruitcaseInstrument,INCLUDE_DIRECTORIES>)
+        target_compile_definitions(foldercheck PRIVATE $<TARGET_PROPERTY:FruitcaseInstrument,COMPILE_DEFINITIONS>)
+        target_link_libraries(foldercheck PRIVATE FruitcaseInstrument fruitcase_state fruitcase_flhost)
     endif()
 
     if(FRUITCASE_BUILD_TESTS)

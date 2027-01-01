@@ -17,6 +17,9 @@ inline juce::PropertiesFile open()
    #endif
     juce::PropertiesFile::Options o;
     o.millisecondsBeforeSaving = -1;
+    // FRUITCASE_TEST_SETTINGS=<file> replaces the settings file in tests.
+    if (const auto test = juce::SystemStats::getEnvironmentVariable ("FRUITCASE_TEST_SETTINGS", {}); test.isNotEmpty())
+        return juce::PropertiesFile (juce::File (test), o);
     return juce::PropertiesFile (base.getChildFile ("Fruitcase").getChildFile ("settings.xml"), o);
 }
 

@@ -57,20 +57,38 @@ void applyHiddenList (FlPluginEntry& e)
 }
 
 #if defined(_WIN32)
+// FL's installer writes these for the PC, FL Studio itself for the user. Any of them may be missing or outdated.
 std::optional<fs::path> registryInstallPath()
 {
     for (HKEY root : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER })
-    {
-        wchar_t buf[MAX_PATH * 2] {};
-        DWORD size = sizeof (buf);
-        if (RegGetValueW (root, L"SOFTWARE\\Image-Line\\Shared\\Paths", L"Install path",
-                          RRF_RT_REG_SZ, nullptr, buf, &size) == ERROR_SUCCESS && buf[0] != 0)
-        {
-            fs::path p (buf);
-            if (isFlInstall (p)) return p;
-        }
-    }
+        for (DWORD view : { RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY })
+            for (const wchar_t* value : { L"Install path", L"FL Studio", L"FL Studio engine" })
+            {
+                wchar_t buf[1024] {};
+                DWORD size = sizeof (buf);
+                if (RegGetValueW (root, L"SOFTWARE\\Image-Line\\Shared\\Paths", value, RRF_RT_REG_SZ | view, nullptr, buf, &size)
+                        != ERROR_SUCCESS || buf[0] == 0)
+                    continue;
+                const fs::path p (buf);
+                if (isFlInstall (p)) return p;
+                if (isFlInstall (p.parent_path())) return p.parent_path(); // the last two name a file in the folder
+            }
     return std::nullopt;
+}
+
+// Where FL Studio usually is, on every built-in or USB hard drive.
+std::vector<fs::path> usualParents()
+{
+    std::vector<fs::path> out;
+    const DWORD drives = GetLogicalDrives();
+    for (int i = 0; i < 26; ++i)
+    {
+        const std::wstring root { (wchar_t) (L'A' + i), L':', L'\\' };
+        if ((drives & (1u << i)) == 0 || GetDriveTypeW (root.c_str()) != DRIVE_FIXED) continue;
+        for (const wchar_t* sub : { L"Program Files\\Image-Line", L"Program Files (x86)\\Image-Line", L"Image-Line", L"Program Files", L"" })
+            out.push_back (fs::path (root) / sub);
+    }
+    return out;
 }
 
 // {major, minor, release, build}, comparable. FL Studio 2025's program is version 25.x. Without a readable version: the
@@ -118,21 +136,38 @@ std::optional<fs::path> newestFlInstall (const std::vector<fs::path>& parents)
     for (const auto& parent : parents)
     {
         std::error_code ec;
-        for (const auto& e : fs::directory_iterator (parent, ec))
-            if (e.path().filename().wstring().rfind (L"FL Studio", 0) == 0 && isFlInstall (e.path())
-                && (! best || flVersion (e.path()) > flVersion (*best)))
-                best = e.path();
+        for (fs::directory_iterator it (parent, ec), end; ! ec && it != end; it.increment (ec))
+            if (const auto& p = it->path(); p.filename().wstring().rfind (L"FL Studio", 0) == 0 && isFlInstall (p)
+                && (! best || flVersion (p) > flVersion (*best)))
+                best = p;
     }
     return best;
 }
 #endif
 
-std::optional<fs::path> findFlInstall()
+std::optional<fs::path> flInstallNear (const fs::path& picked)
 {
+    if (picked.empty()) return std::nullopt;
+    for (auto p = picked;; p = p.parent_path())
+    {
+        if (isFlInstall (p)) return p;
+        if (p == p.parent_path()) break;
+    }
 #if defined(_WIN32)
+    return newestFlInstall ({ picked, picked / "Image-Line" });
+#else
+    return std::nullopt;
+#endif
+}
+
+std::optional<fs::path> findFlInstall (const fs::path& chosen)
+{
+    if (! chosen.empty() && isFlInstall (chosen)) return chosen;
+#if defined(_WIN32)
+    if (GetEnvironmentVariableW (L"FRUITCASE_TEST_NO_FL", nullptr, 0) > 0) return std::nullopt;
     if (auto p = registryInstallPath()) return p;
 
-    return newestFlInstall ({ "C:\\Program Files\\Image-Line", "C:\\Program Files (x86)\\Image-Line" });
+    return newestFlInstall (usualParents());
 #endif
     return std::nullopt; // macOS: deferred (see ROADMAP)
 }

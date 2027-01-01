@@ -56,6 +56,8 @@ off in the **...** menu.
   the knob, to add it to the panel.
 * **UI scale** in the **...** menu makes the FL plugins' windows larger, up to 200%. It changes when you restart your DAW.
   A few older plugins, such as GMS and Toxic Biohazard, keep their size.
+* If Fruitcase doesn't find your FL Studio, for example on a second drive, choose its folder (the one with `FL64.exe`) under
+  **FL Studio folder** in the **...** menu.
 * Fruitcase Instrument: the **...** menu sets the pitch bend range (2 semitones unless you change it).
 * The mod wheel can move a knob of your choice in an FL instrument: move the knob, then pick it under **Mod wheel** in the **...** menu.
 * Fruity Granulizer, Fruity Slicer, Wave Traveller and 3x Osc (its custom shape) play your own samples: drop a WAV, AIFF, FLAC, OGG

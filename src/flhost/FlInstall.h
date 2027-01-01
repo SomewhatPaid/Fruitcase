@@ -19,8 +19,12 @@ struct FlPluginEntry
     bool restorable = true;         // false: never loaded, not even from a saved project
 };
 
-// Locates the FL Studio install: registry first, then common folders. nullopt if none.
-std::optional<std::filesystem::path> findFlInstall();
+// Locates the FL Studio install: the folder the user chose, if there's still one in it, then the registry, then the usual
+// folders on every drive. nullopt if none. FRUITCASE_TEST_NO_FL=1 leaves only the chosen folder, for tests.
+std::optional<std::filesystem::path> findFlInstall (const std::filesystem::path& chosen = {});
+
+// The FL Studio a user means by picking this folder: the folder itself, one it's inside of, or the newest directly in it.
+std::optional<std::filesystem::path> flInstallNear (const std::filesystem::path& picked);
 
 // Whether this folder holds a 64-bit FL Studio: not one that's too old, nor what an uninstalled one left behind.
 bool isFlInstall (const std::filesystem::path& dir);

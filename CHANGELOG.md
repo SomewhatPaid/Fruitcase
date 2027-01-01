@@ -4,6 +4,12 @@ All notable changes to Fruitcase. The format follows [Keep a Changelog](https://
 and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- "FL Studio folder" in the "..." menu: choose the folder yourself if Fruitcase doesn't find your FL Studio or should use another one.
+
+### Fixed
+- FL Studio on a second drive wasn't found if its entry in the Windows registry was missing or outdated. Fruitcase now looks in the usual
+  folders on every drive, not only on C:.
 
 ## [0.1.7] - 2027-01-01
 ### Added

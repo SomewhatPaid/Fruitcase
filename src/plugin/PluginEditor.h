@@ -42,6 +42,7 @@ private:
     void stepPreset (int delta);
     void savePresetAs();
     void chooseSample();
+    void chooseFlFolder();
 
     void refreshUpdateButton();
     void showUpdateMenu();
@@ -50,14 +51,14 @@ private:
 
     juce::ComboBox picker;
     juce::TextButton presetButton { "Presets" }, prevButton { "<" }, nextButton { ">" }, saveButton { "Save" };
-    juce::TextButton updateButton, moreButton { "..." }, reloadButton { "Reload" };
+    juce::TextButton updateButton, moreButton { "..." }, reloadButton { "Reload" }, flFolderButton { "Choose folder..." };
     juce::TooltipWindow tooltips { this };
     double scaleShown = 1.0; // physicalScale the bar was laid out for; known once there's a native window
     int uiScale = 0; // percent, 0 = automatic
     int noticeTicks = 0;
     int knobMovesShown = 0;
     bool askedForCheck = false; // only a check the user asked for reports "up to date" or a failure
-    std::unique_ptr<juce::FileChooser> saveChooser, sampleChooser;
+    std::unique_ptr<juce::FileChooser> saveChooser, sampleChooser, flFolderChooser;
     juce::Label status;
     bool hostedEditorOpen = false;
     const void* attachedPlugin = nullptr; // identity only, never dereferenced

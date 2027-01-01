@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "FlFolderSetting.h"
 #include "UiScaleSetting.h"
 
 #include <map>
@@ -53,6 +54,11 @@ FruitcaseEditor::FruitcaseEditor (FruitcaseProcessor& p) : AudioProcessorEditor 
     reloadButton.setColour (juce::TextButton::textColourOffId, colours::background);
     addChildComponent (reloadButton);
 
+    flFolderButton.onClick = [this] { chooseFlFolder(); };
+    flFolderButton.setColour (juce::TextButton::buttonColourId, colours::accent);
+    flFolderButton.setColour (juce::TextButton::textColourOffId, colours::background);
+    addChildComponent (flFolderButton);
+
     status.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.75f));
     status.setFont (juce::FontOptions (13.0f));
     addAndMakeVisible (status);
@@ -92,12 +98,15 @@ void FruitcaseEditor::paint (juce::Graphics& g)
         g.setColour (colours::accent);
         g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
         const bool crashed = processor.hasCrashed();
-        g.drawText (crashed ? processor.getLoadedId() + " crashed" : juce::String (JucePlugin_Name), area.removeFromTop (36),
+        const bool noFl = processor.getFlFolder() == juce::File();
+        g.drawText (crashed ? processor.getLoadedId() + " crashed" : noFl ? juce::String ("FL Studio not found") : juce::String (JucePlugin_Name), area.removeFromTop (36),
                     juce::Justification::centredLeft);
         g.setColour (juce::Colours::white.withAlpha (0.6f));
         g.setFont (juce::FontOptions (14.0f));
         g.drawFittedText (crashed ? "Your settings are kept, and saving the project is safe. Reload starts the plugin again with its "
                                     "settings from just before the crash."
+                            : noFl ? "Fruitcase uses the plugins of the FL Studio installed on this computer. If you have it, choose "
+                                     "its folder: the one with FL64.exe in it, such as D:\\Image-Line\\FL Studio 2026."
                                   : "Pick a plugin above. Fruitcase uses the FL Studio plugins installed on this computer "
                                     "and never changes how they handle licensing.",
                           area.removeFromTop (60), juce::Justification::topLeft, 3);
@@ -109,7 +118,7 @@ void FruitcaseEditor::resized()
     // The bar is laid out at 100 % and enlarged as a whole.
     const float k = barScale();
     for (auto* c : std::initializer_list<juce::Component*> { &picker, &presetButton, &prevButton, &nextButton, &saveButton,
-                                                             &updateButton, &moreButton, &reloadButton, &status })
+                                                             &updateButton, &moreButton, &reloadButton, &flFolderButton, &status })
         c->setTransform (juce::AffineTransform::scale (k));
     const int width = (int) (getWidth() / k);
     auto bar = juce::Rectangle<int> (width, kBarHeight).reduced (8, 7);
@@ -132,6 +141,7 @@ void FruitcaseEditor::resized()
     bar.removeFromLeft (10);
     status.setBounds (bar);
     reloadButton.setBounds (24, kBarHeight + 24 + 36 + 60 + 8, 120, 30); // below the text drawn by paint
+    flFolderButton.setBounds (reloadButton.getBounds().withWidth (150));
     if (hostedEditorOpen)
         if (auto* h = processor.getHosted())
             h->moveEditor (0, (int) std::lround (barHeight() * physicalScale()));
@@ -159,6 +169,7 @@ void FruitcaseEditor::refresh()
     auto* hosted = processor.getHosted();
     const bool crashed = processor.hasCrashed();
     reloadButton.setVisible (crashed);
+    flFolderButton.setVisible (processor.getFlFolder() == juce::File());
     for (auto* b : { &prevButton, &presetButton, &nextButton }) b->setEnabled (! presets.empty() && ! crashed);
     saveButton.setEnabled (hosted != nullptr && ! crashed);
     repaint();
@@ -265,7 +276,7 @@ void FruitcaseEditor::showMoreMenu()
 {
     auto& u = processor.getUpdates();
     const bool automatic = u.isAutomatic();
-    enum { check = 1, toggle, website, sampleLoad, sampleRemove, wheelOff, wheelKnob, bendBase = 100, scaleBase = 1000 }; // bendBase + semitones, scaleBase + percent
+    enum { check = 1, toggle, website, sampleLoad, sampleRemove, wheelOff, wheelKnob, flFolder, flFolderAuto, bendBase = 100, scaleBase = 1000 }; // bendBase + semitones, scaleBase + percent
     juce::PopupMenu menu;
     menu.addSectionHeader ("Fruitcase " + u.getCurrentVersion());
     if (processor.takesSample())
@@ -306,6 +317,13 @@ void FruitcaseEditor::showMoreMenu()
     for (int percent : uiscalesetting::kChoices)
         scales.addItem (scaleBase + percent, juce::String (percent) + "%", true, percent == scale);
     menu.addSubMenu ("UI scale", scales);
+    juce::PopupMenu folder;
+    const auto inUse = processor.getFlFolder();
+    folder.addItem (-1, inUse == juce::File() ? juce::String ("Not found") : inUse.getFullPathName(), false);
+    folder.addSeparator();
+    folder.addItem (flFolder, "Choose...");
+    folder.addItem (flFolderAuto, "Find automatically", true, flfoldersetting::get().isEmpty());
+    menu.addSubMenu ("FL Studio folder", folder);
     menu.addSeparator();
     menu.addItem (check, "Check for updates now", u.getState() == update::UpdateChecker::State::idle);
     menu.addItem (toggle, "Check for updates daily", true, automatic);
@@ -338,6 +356,10 @@ void FruitcaseEditor::showMoreMenu()
                                 safe->processor.setModWheelParam (knob);
                                 safe->showNotice ("The mod wheel moves " + safe->processor.getKnobName (knob));
                             }
+                            if (result == flFolder) safe->chooseFlFolder();
+                            if (result == flFolderAuto)
+                                safe->showNotice (flfoldersetting::set ({}) ? "Fruitcase looks for FL Studio when your DAW restarts"
+                                                                            : "The setting couldn't be saved");
                             if (result == sampleLoad) safe->chooseSample();
                             if (result == sampleRemove) safe->processor.removeSample();
                             if (result == toggle) updates.setAutomatic (! automatic);
@@ -365,6 +387,20 @@ void FruitcaseEditor::chooseSample()
                                 [safe = juce::Component::SafePointer<FruitcaseEditor> (this)] (const juce::FileChooser& fc) {
                                     if (safe != nullptr && fc.getResult() != juce::File()) safe->processor.loadSample (fc.getResult());
                                 });
+}
+
+void FruitcaseEditor::chooseFlFolder()
+{
+    flFolderChooser = std::make_unique<juce::FileChooser> ("Choose FL Studio's folder (the one with FL64.exe in it)", processor.getFlFolder());
+    flFolderChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                                  [safe = juce::Component::SafePointer<FruitcaseEditor> (this)] (const juce::FileChooser& fc) {
+                                      if (safe == nullptr || fc.getResult() == juce::File()) return;
+                                      using Result = FruitcaseProcessor::FlFolderResult;
+                                      const auto result = safe->processor.chooseFlFolder (fc.getResult());
+                                      if (result == Result::noFlStudio) safe->showNotice ("No 64-bit FL Studio in that folder");
+                                      if (result == Result::notSaved) safe->showNotice ("The setting couldn't be saved");
+                                      if (result == Result::afterRestart) safe->showNotice ("Restart your DAW to use this FL Studio");
+                                  });
 }
 
 void FruitcaseEditor::showPresetMenu()

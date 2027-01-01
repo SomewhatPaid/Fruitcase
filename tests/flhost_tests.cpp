@@ -184,6 +184,14 @@ static void testNewestInstall (const fs::path& root)
     CHECK (newestFlInstall ({ base }) == base / "FL Studio 2025");
     add ("FL Studio 2026", true);
     CHECK (newestFlInstall ({ base }) == base / "FL Studio 2026");
+
+    // A folder picked by hand: FL's own, one inside it, or one above it.
+    const auto fl = base / "FL Studio 2025";
+    CHECK (flInstallNear (fl) == fl && flInstallNear (fl / "Plugins" / "Fruity") == fl);
+    CHECK (flInstallNear (base) == base / "FL Studio 2026" && flInstallNear (root) == base / "FL Studio 2026");
+    CHECK (! flInstallNear ({}).has_value() && ! flInstallNear (root / "Gone").has_value());
+    CHECK (findFlInstall (fl) == fl);                          // the chosen one wins over the registry
+    CHECK (findFlInstall (root / "Gone") == findFlInstall());  // one that's gone doesn't count
 }
 #endif
 

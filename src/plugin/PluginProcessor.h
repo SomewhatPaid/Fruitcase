@@ -58,6 +58,11 @@ public:
     // --- message thread API (used by the editor)
     const std::vector<flhost::FlPluginEntry>& getAvailablePlugins() const { return available; }
     bool loadPlugin (const flhost::FlPluginEntry&, const state::Bytes* stateToRestore = nullptr);
+    juce::File getFlFolder() const; // the FL Studio in use; invalid if none was found
+    // The user picked FL Studio's folder; kept for all of Fruitcase. Used at once if no FL Studio was found before,
+    // else from the DAW's next start.
+    enum class FlFolderResult { inUse, afterRestart, noFlStudio, notSaved };
+    FlFolderResult chooseFlFolder (const juce::File&);
     void unloadPlugin();
     bool hasCrashed() const { return hosted && hosted->isCrashed(); }
     bool reloadCrashed(); // starts the crashed plugin again, with its settings from just before the crash
@@ -163,6 +168,7 @@ private:
     bool isDragEcho (int slot, float v) const;
     std::atomic<bool> namesChanged { false };
 
+    void scanFlPlugins();
     std::optional<std::filesystem::path> flDir;
     std::vector<flhost::FlPluginEntry> available;  // shown in the picker
     std::vector<flhost::FlPluginEntry> restorable; // may be loaded from a saved project (includes hidden ones)
