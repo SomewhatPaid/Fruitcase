@@ -340,6 +340,23 @@ static void testFactoryPresets()
     if (tested == 0) std::printf ("note: FL Studio not found, factory preset test skipped\n");
 }
 
+static void testModWheel()
+{
+    PluginState s;
+    s.pluginId = "Sytrus";
+    s.data = { 1 };
+    const auto without = write (s);
+    CHECK (read (without) && read (without)->modWheelParam == -1);
+    for (int p : { 0, 17, 8191 })
+    {
+        s.modWheelParam = p;
+        const auto blob = write (s);
+        CHECK (blob.size() == without.size() + 12);
+        const auto r = read (blob);
+        CHECK (r && r->modWheelParam == p && r->unknownChunks.empty() && write (*r) == blob);
+    }
+}
+
 static void testSamples()
 {
     PluginState s;
@@ -392,6 +409,7 @@ int main (int argc, char** argv)
     testFactoryPresets();
     testPluginIdFromPath();
     testSamples();
+    testModWheel();
 
     std::printf (failures == 0 ? "all state tests passed\n" : "%d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

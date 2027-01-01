@@ -211,16 +211,48 @@ int main (int argc, char** argv)
             reopened.setStateInformation (blob.getData(), (int) blob.getSize());
             if (rate != 44100.0) reopened.prepareToPlay (rate, 512);
             const float after = play (reopened);
-            check (std::abs (after - before) < 0.1f * before, "reopened at " + juce::String (rate) + " Hz it sounds as loud as before");
+            check (std::abs (after - before) < 0.1f * before, "reopened at " + juce::String (rate) + " Hz it sounds as loud as before (" + juce::String (before, 3) + ", " + juce::String (after, 3) + ")");
             juce::MemoryBlock again;
             reopened.getStateInformation (again);
             const auto r = state::read (static_cast<const std::uint8_t*> (again.getData()), again.getSize());
             check (r && s && r->samples.size() == 1 && r->samples[0].file && *r->samples[0].file == *s->samples[0].file, "and saving again keeps the audio");
         }
 
+        if (auto* h = p.getHosted(); h->numParams() > 1)
+        {
+            const auto wheel = [&] (int value) {
+                juce::AudioBuffer<float> audio (juce::jmax (p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), 512);
+                juce::MidiBuffer midi;
+                midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, value), 0);
+                p.processBlock (audio, midi);
+                pump (150);
+            };
+            const auto slotsUsed = [&] {
+                juce::MemoryBlock b;
+                p.getStateInformation (b);
+                const auto now = state::read (static_cast<const std::uint8_t*> (b.getData()), b.getSize());
+                return std::pair { now ? now->paramMap : std::vector<std::int32_t> {}, now ? now->modWheelParam : -2 };
+            };
+            const float untouched = h->paramNormalized (1);
+            wheel (100);
+            check (h->paramNormalized (1) == untouched, "the mod wheel moves nothing until a knob is chosen");
+            p.setModWheelParam (1);
+            const auto before = slotsUsed();
+            wheel (127);
+            const float top = h->paramNormalized (1);
+            wheel (0);
+            check (top > 0.99f && h->paramNormalized (1) < 0.01f, "the mod wheel moves " + p.getKnobName (1));
+            check (slotsUsed().first == before.first && before.second == 1, "without using up an automation slot, and the choice is saved");
+            h->setParamNormalized (1, 0.5f);
+            wheel (0);
+            check (std::abs (h->paramNormalized (1) - 0.5f) < 0.05f, "a repeated wheel position changes nothing");
+        }
+
+        const int wheelKnob = p.getModWheelParam();
         p.getHosted()->simulateCrash();
         pump (100);
         check (p.reloadCrashed() && play (p) > 0.01f, "it still plays after a crash and Reload");
+        check (p.getModWheelParam() == wheelKnob, "and the mod wheel still moves the same knob");
         if (p.takesSample() && p.getSampleName().isNotEmpty())
         {
             p.removeSample();

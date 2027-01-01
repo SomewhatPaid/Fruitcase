@@ -44,6 +44,7 @@ struct PluginState
     Bytes data;                     // hosted plugin's own state, opaque
     std::string presetName;         // last loaded/saved FL preset ("" = none); optional PNAM chunk
     int bendRange = kDefaultBendRange; // semitones, 1 to kMaxBendRange; optional PBND chunk
+    int modWheelParam = -1;         // hosted parameter the mod wheel moves, -1 = none; optional PMOD chunk
     std::vector<Sample> samples;    // optional, one SMPL chunk each
     std::vector<Chunk> unknownChunks; // chunks from newer writers, preserved on rewrite
     std::uint32_t sourceVersion = 3;  // version the blob was read from

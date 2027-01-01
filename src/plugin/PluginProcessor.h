@@ -77,6 +77,11 @@ public:
     // Instrument: how far the pitch wheel bends, in semitones. Belongs to this Fruitcase, whatever plugin or preset is loaded.
     int getBendRange() const { return bendRange; }
     void setBendRange (int semitones);
+    // Instrument: the FL parameter the mod wheel moves, -1 = none. Belongs to the loaded plugin.
+    int getModWheelParam() const { return modWheelParam; }
+    void setModWheelParam (int flParam);
+    int getMovedKnob() const { return movedKnob; } // the FL parameter moved last in the plugin's window, -1 = none
+    juce::String getKnobName (int flParam) const;
     // Samples (Fruity Granulizer, Slicer, ...). The audio is saved with the project. False and a status text on failure.
     bool takesSample() const { return hosted && ! hosted->isCrashed() && hosted->takesSample(); }
     juce::String getSampleName() const; // the file's name, "" = none
@@ -106,6 +111,10 @@ private:
     void resetSustain();
     void sendPitchBend();
     std::atomic<int> bendRange { state::kDefaultBendRange };
+    std::atomic<int> modWheelParam { -1 };
+    std::atomic<bool> modWheelMoved { false };       // tells the timer that a knob's move is the wheel's, not the user's
+    juce::uint32 modWheelEchoUntil = 0;              // message thread only
+    int modWheel = 0;                                // last position, 0 to 127 (audio thread)
     float wheel = 0.0f;                              // last pitch wheel position, -1 to 1 (audio thread)
     int sentBendRange = state::kDefaultBendRange;    // the range it was sent with (audio thread)
     MissedMidi missedMidi; // MIDI of blocks skipped because hostLock was taken (audio thread)
@@ -128,6 +137,7 @@ private:
     std::vector<int> paramSlot;
     int knobMoves = 0, movedKnob = -1;      // moves by the user in the FL plugin's window, message thread only
     std::vector<float> lastKnown;           // last value seen per FL parameter (the value before a first move)
+    int pendingModWheel = -1;               // and its mod wheel setting
     std::vector<state::Sample> pendingSamples; // the samples of a state being restored, likewise
     std::vector<std::int32_t> pendingMap;   // slot map of a state being restored, applied by loadPlugin
     // When the DAW last sent each slot to the plugin (ms counter). The plugin then reports that

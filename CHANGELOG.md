@@ -9,6 +9,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   on the window. For Granulizer and 3x Osc, the "..." menu can load and remove one too. The audio is saved in the DAW project, so it still
   plays when the file is moved or the project is opened on another computer. Of files above 64 MB only the path is saved.
   Granulizer, Slicer and Wave Traveller were silent before.
+- Mod wheel: it can move a knob of your choice in FL instruments, which mostly ignore it otherwise. Move the knob, then pick it under
+  "Mod wheel" in the "..." menu. The choice is saved with the project.
 - UI scale: the "..." menu makes the FL plugins' windows and Fruitcase's top bar larger (100%, 125%, 150% or 200%). It's one setting for
   all of Fruitcase and doesn't change FL Studio's own. It changes when you restart your DAW. Autogun, FL Slayer and Fruity Big Clock only
   know whole steps (150% gives 200%), and GMS, Hardcore, Minisynth, Pitcher, Toxic Biohazard and Fruity Wrapper keep their size.

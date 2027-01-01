@@ -265,7 +265,7 @@ void FruitcaseEditor::showMoreMenu()
 {
     auto& u = processor.getUpdates();
     const bool automatic = u.isAutomatic();
-    enum { check = 1, toggle, website, sampleLoad, sampleRemove, bendBase = 100, scaleBase = 1000 }; // bendBase + semitones, scaleBase + percent
+    enum { check = 1, toggle, website, sampleLoad, sampleRemove, wheelOff, wheelKnob, bendBase = 100, scaleBase = 1000 }; // bendBase + semitones, scaleBase + percent
     juce::PopupMenu menu;
     menu.addSectionHeader ("Fruitcase " + u.getCurrentVersion());
     if (processor.takesSample())
@@ -282,6 +282,22 @@ void FruitcaseEditor::showMoreMenu()
         for (int semitones : { 1, 2, 3, 4, 5, 7, 12, 24, 36, 48 })
             bend.addItem (bendBase + semitones, juce::String (semitones) + (semitones == 1 ? " semitone" : " semitones"), true, semitones == current);
         menu.addSubMenu ("Pitch bend range", bend);
+        if (processor.getHosted() != nullptr && ! processor.hasCrashed())
+        {
+            juce::PopupMenu wheel;
+            const auto knobText = [this] (int p) {
+                const auto name = processor.getKnobName (p);
+                return name.isEmpty() ? "knob " + juce::String (p + 1) : name;
+            };
+            const int chosen = processor.getModWheelParam(), moved = processor.getMovedKnob();
+            wheel.addItem (wheelOff, "Off", true, chosen < 0);
+            if (chosen >= 0) wheel.addItem (-1, "Moves " + knobText (chosen), false, true);
+            wheel.addSeparator();
+            if (moved < 0) wheel.addItem (-1, "To choose a knob, move it first", false);
+            else if (moved != chosen) wheel.addItem (wheelKnob, "Move " + knobText (moved) + " (the knob you moved last)");
+            else wheel.addItem (-1, "To choose another knob, move it first", false);
+            menu.addSubMenu ("Mod wheel", wheel);
+        }
         menu.addSeparator();
     }
     juce::PopupMenu scales;
@@ -296,7 +312,7 @@ void FruitcaseEditor::showMoreMenu()
     menu.addSeparator();
     menu.addItem (website, "Fruitcase on GitHub");
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (moreButton),
-                        [safe = juce::Component::SafePointer<FruitcaseEditor> (this), automatic] (int result) {
+                        [safe = juce::Component::SafePointer<FruitcaseEditor> (this), automatic, knob = processor.getMovedKnob(), loaded = processor.getHosted()] (int result) {
                             if (safe == nullptr) return;
                             auto& updates = safe->processor.getUpdates();
                             if (result == check)
@@ -315,6 +331,12 @@ void FruitcaseEditor::showMoreMenu()
                                 }
                                 else
                                     safe->showNotice ("The setting couldn't be saved");
+                            }
+                            if (result == wheelOff) safe->processor.setModWheelParam (-1);
+                            if (result == wheelKnob && safe->processor.getHosted() == loaded)
+                            {
+                                safe->processor.setModWheelParam (knob);
+                                safe->showNotice ("The mod wheel moves " + safe->processor.getKnobName (knob));
                             }
                             if (result == sampleLoad) safe->chooseSample();
                             if (result == sampleRemove) safe->processor.removeSample();

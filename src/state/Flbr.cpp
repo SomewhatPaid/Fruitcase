@@ -22,6 +22,7 @@ constexpr Tag kDATA = tag ("DATA");
 constexpr Tag kPNAM = tag ("PNAM"); // optional, written only when non-empty (added 2026-12)
 constexpr Tag kPBND = tag ("PBND"); // optional, written only when not the default (added 2026-12)
 
+constexpr Tag kPMOD = tag ("PMOD"); // optional, written only when a parameter is chosen (added 2027-01)
 constexpr Tag kSMPL = tag ("SMPL"); // optional, one per sample: u32 flags, u32 length + path, then the audio file (added 2027-01)
 constexpr std::uint32_t kChannelSample = 1; // SMPL flag
 
@@ -137,6 +138,8 @@ std::optional<PluginState> readV3 (Reader& r, std::string* error)
                                           && range >= 1 && range <= (std::uint32_t) kMaxBendRange)
             s.bendRange = (int) range; // anything else is kept as an unknown chunk
         else if (c.tag == kDATA) { s.data = std::move (c.data); haveData = true; }
+        else if (std::uint32_t index = 0; c.tag == kPMOD && c.data.size() == 4 && Reader (c.data.data(), 4).u32 (index) && index <= 0x7fffffff)
+            s.modWheelParam = (int) index;
         else if (c.tag == kSMPL)
         {
             Reader sr (c.data.data(), c.data.size());
@@ -175,10 +178,11 @@ Bytes write (const PluginState& s)
     out.insert (out.end(), std::begin (kMagic), std::end (kMagic));
     putU32 (out, kCurrentVersion);
 
-    // PNAM and PBND are left out when they say nothing, so a state without them is written exactly as before.
+    // PNAM, PBND and PMOD are left out when they say nothing, so a state without them is written exactly as before.
     const bool hasName = ! s.presetName.empty();
     const bool hasRange = s.bendRange != kDefaultBendRange;
-    const auto count = 6 + (hasName ? 1 : 0) + (hasRange ? 1 : 0) + s.samples.size() + s.unknownChunks.size();
+    const bool hasWheel = s.modWheelParam >= 0;
+    const auto count = 6 + (hasName ? 1 : 0) + (hasWheel ? 1 : 0) + (hasRange ? 1 : 0) + s.samples.size() + s.unknownChunks.size();
     putU32 (out, static_cast<std::uint32_t> (count));
 
     putChunk (out, kPLID, s.pluginId);
@@ -195,6 +199,13 @@ Bytes write (const PluginState& s)
         Bytes range;
         putU32 (range, static_cast<std::uint32_t> (s.bendRange));
         putChunk (out, kPBND, range.data(), range.size());
+    }
+
+    if (hasWheel)
+    {
+        Bytes index;
+        putU32 (index, static_cast<std::uint32_t> (s.modWheelParam));
+        putChunk (out, kPMOD, index.data(), index.size());
     }
 
     for (const auto& f : s.samples)

@@ -191,6 +191,7 @@ bool FruitcaseProcessor::loadPlugin (const flhost::FlPluginEntry& entry, const s
         // A restored state brings its slot map; a fresh pick starts with every slot empty.
         for (size_t i = 0; i < (size_t) kNumSlots; ++i)
             slotParam[i] = stateToRestore != nullptr && i < pendingMap.size() ? (int) pendingMap[i] : -1;
+        modWheelParam = stateToRestore != nullptr ? pendingModWheel : -1;
         presetName.clear();
         carriedChunks.clear(); // setStateInformation sets them again for a restored state
     }
@@ -199,6 +200,7 @@ bool FruitcaseProcessor::loadPlugin (const flhost::FlPluginEntry& entry, const s
     savedBlob.reset(); // the loaded plugin is the source of truth now
     presets = flhost::listPresets (*flDir, entry);
     currentPreset = -1;
+    movedKnob = -1;
     lastError.clear();
     pendingMap.clear();
     pendingSamples.clear();
@@ -223,6 +225,7 @@ bool FruitcaseProcessor::reloadCrashed()
     pendingSamples = samplesOf (*hosted);
     const auto name = presetName;
     auto chunks = carriedChunks;
+    pendingModWheel = modWheelParam;
     pendingMap.assign (slotParam.begin(), slotParam.end()); // the DAW's automation stays on the same knobs
     if (! loadPlugin (entry, &settings))
     {
@@ -464,6 +467,8 @@ void FruitcaseProcessor::timerCallback()
             slots[(size_t) i]->endChangeGesture();
         }
 
+    if (modWheelMoved.exchange (false)) modWheelEchoUntil = now + kEchoMs;
+
     const bool leftButtonDown = juce::ModifierKeys::getCurrentModifiersRealtime().isLeftButtonDown();
     std::array<bool, kNumSlots> moved {};
     for (int p = 0; p < (int) paramSlot.size(); ++p)
@@ -472,6 +477,8 @@ void FruitcaseProcessor::timerCallback()
         const float v = hosted->paramNormalized (p);
         if (v < 0.0f) continue;
         const float before = std::exchange (lastKnown[(size_t) p], v);
+        // The mod wheel moved this knob: the DAW has recorded the wheel, so it isn't told again through a slot.
+        if (p == modWheelParam && now < modWheelEchoUntil) continue;
         int i = paramSlot[(size_t) p];
         const bool echo = i >= 0 && ! dragging[(size_t) i] && now - hostSetMs[(size_t) i].load() < kEchoMs;
         if (v != before && ! echo) { movedKnob = p; ++knobMoves; }
@@ -614,6 +621,17 @@ void FruitcaseProcessor::handleMidi (const juce::MidiMessage& m)
         sendPitchBend();
     }
 
+    else if (m.isControllerOfType (1))
+    {
+        // A repeated position moves nothing: some DAWs send 0 when playback starts, and the knob should keep its value then.
+        const int p = modWheelParam;
+        if (const int now = m.getControllerValue(); std::exchange (modWheel, now) != now && p >= 0 && p < hosted->numParams())
+        {
+            modWheelMoved = true;
+            hosted->setParamNormalized (p, (float) now / 127.0f);
+        }
+    }
+
     // Controllers, aftertouch and program changes also go to plugins that want raw MIDI.
     if (m.isController() || m.isAftertouch() || m.isChannelPressure() || m.isProgramChange())
     {
@@ -647,6 +665,12 @@ void FruitcaseProcessor::setBendRange (int semitones)
     semitones = juce::jlimit (1, state::kMaxBendRange, semitones);
     if (bendRange.exchange (semitones) != semitones)
         updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); // the project has something to save
+}
+
+void FruitcaseProcessor::setModWheelParam (int flParam)
+{
+    if (modWheelParam.exchange (flParam) != flParam)
+        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
 void FruitcaseProcessor::resetSustain()
@@ -804,6 +828,7 @@ void FruitcaseProcessor::getStateInformation (juce::MemoryBlock& dest)
             ps.absPath = hostedEntry->dll.string();
             ps.presetName = presetName.toStdString();
             ps.bendRange = bendRange;
+            ps.modWheelParam = modWheelParam;
             ps.unknownChunks = carriedChunks; // chunks from a newer Fruitcase survive a resave
         }
     }
@@ -853,6 +878,7 @@ void FruitcaseProcessor::setStateInformation (const void* data, int size)
     const auto savedSlots = s->paramMap.size();
     pendingMap = savedSlots == 64 || savedSlots == (size_t) kNumSlots ? s->paramMap : std::vector<std::int32_t> {};
     pendingSamples = std::move (s->samples);
+    pendingModWheel = s->modWheelParam;
     if (! loadPlugin (*entry, &s->data))
         return keepUnloaded (lastError + ".");
     {
@@ -876,10 +902,16 @@ static juce::String fromPlugin (const std::string& s)
     return text;
 }
 
+juce::String FruitcaseProcessor::getKnobName (int p) const
+{
+    if (! hosted || p < 0 || p >= hosted->numParams()) return {};
+    return fromPlugin (flhost::displayParamName (hosted->paramName (p))).trim();
+}
+
 juce::String FruitcaseProcessor::getMovedKnobText() const
 {
     if (! hosted || movedKnob < 0 || movedKnob >= hosted->numParams()) return {};
-    const auto name = fromPlugin (flhost::displayParamName (hosted->paramName (movedKnob))).trim();
+    const auto name = getKnobName (movedKnob);
     const auto value = fromPlugin (hosted->paramText (movedKnob)).trim();
     return value.isEmpty() ? name : name + ": " + value;
 }
