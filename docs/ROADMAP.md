@@ -13,6 +13,7 @@ What's planned for Fruitcase, roughly in order. See the [changelog](../CHANGELOG
 * AAX for Pro Tools (needs Avid signing).
 
 ## Done
+* **v0.1.8** (2027-01-01): finds FL Studio on any drive, or choose its folder yourself.
 * **v0.1.7** (2027-01-01): your own samples in Fruity Granulizer, Slicer, Wave Traveller and 3x Osc, the mod wheel can move a knob,
   UI scale, faster loading, less memory.
 * **v0.1.6** (2026-12-29): plugins load when Windows has a wrong entry for FL Studio's folder, crashed plugins keep their settings
