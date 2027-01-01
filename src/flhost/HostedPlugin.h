@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "SampleBank.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -50,6 +52,8 @@ struct HostCallbacks
     // A message box the plugin wants to show ("Title|Message"). Return a Win32 MB result (IDOK...).
     // Default: shows a real message box. Licence/demo notices must reach the user unaltered.
     std::function<int (const std::string& title, const std::string& text, int flags)> messageBox;
+    // Decodes an audio file (WAV, MP3, ...). Without it, plugins get no samples.
+    std::function<bool (const std::vector<std::uint8_t>& file, AudioData&)> decodeAudio;
 };
 
 // An FL voice has two pitches, in cents. The initial one says which key was pressed, counted from MIDI note 0 (drum
@@ -109,6 +113,17 @@ public:
     virtual void midiIn (int status, int data1, int data2) = 0;
     // As if the file (ANSI path) had been dropped on the plugin; how plugins with their own preset format load one.
     virtual void loadFile (const std::string&) {}
+    // --- samples (GUI thread). FL gives some generators the sample of their channel; here it's loaded into the plugin.
+    virtual bool takesSample() const { return false; }
+    virtual bool loadSample (const std::filesystem::path&) { return false; }
+    virtual void removeSample() {}
+    virtual std::string sampleName() const { return {}; } // its path, "" = none
+    // A file dropped on the plugin's window: a sample, or whatever else the plugin takes. False if it doesn't want it.
+    virtual bool dropFile (const std::filesystem::path&) { return false; }
+    // The samples to save with the state. Give them back before restoreState.
+    virtual std::vector<SampleFile> samples() const { return {}; }
+    virtual void setSavedSamples (std::vector<SampleFile>) {}
+
     virtual int songJumpsSent() const { return 0; } // diagnostics: how often the plugin was told the song position jumped
     virtual void allNotesOff() = 0;
     // Call at the start of each block, before anything else on the audio thread. A plugin being edited may ask for a

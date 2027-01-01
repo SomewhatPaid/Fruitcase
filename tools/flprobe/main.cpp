@@ -65,6 +65,45 @@ static bool saveShot (HWND window, int w, int h, const std::string& path)
     return ok;
 }
 
+// A plain WAV reader (16, 24 or 32 bit), enough to test plugins that play samples.
+static bool readWav (const std::vector<std::uint8_t>& f, flhost::AudioData& a)
+{
+    const auto num = [&] (size_t at, int bytes) {
+        std::uint32_t v = 0;
+        for (int i = 0; i < bytes && at + (size_t) i < f.size(); ++i) v |= (std::uint32_t) f[at + (size_t) i] << (8 * i);
+        return v;
+    };
+    if (f.size() < 44 || std::memcmp (f.data(), "RIFF", 4) != 0) return false;
+    std::uint32_t tag = 0, bits = 0;
+    for (size_t at = 12; at + 8 <= f.size();)
+    {
+        const size_t size = num (at + 4, 4), body = at + 8;
+        if (std::memcmp (&f[at], "fmt ", 4) == 0)
+        {
+            tag = num (body, 2);
+            a.channels = (int) num (body + 2, 2);
+            a.sampleRate = num (body + 4, 4);
+            bits = num (body + 14, 2);
+            if (tag == 0xfffe) tag = num (body + 24, 2);
+        }
+        if (std::memcmp (&f[at], "data", 4) == 0 && bits >= 16)
+        {
+            const size_t width = bits / 8;
+            for (size_t k = body; k + width <= std::min (body + size, f.size()); k += width)
+            {
+                const std::uint32_t raw = num (k, (int) width) << (32 - bits);
+                float x = 0.0f;
+                if (tag == 3) std::memcpy (&x, &raw, 4);
+                else x = (float) ((std::int32_t) raw / 2147483648.0);
+                a.samples.push_back (x);
+            }
+            return (tag == 1 || tag == 3) && a.frames() > 0;
+        }
+        at = body + size + (size & 1);
+    }
+    return false;
+}
+
 static void writeWav (const std::string& path, const std::vector<float>& l, const std::vector<float>& r, int sr)
 {
     std::ofstream f (path, std::ios::binary);
@@ -182,7 +221,7 @@ int main (int argc, char** argv)
     int testNote = 60;
     int testChannel = 0;
     bool timing = false, setParams = false;
-    std::string loadFile;
+    std::string loadFile, samplePath, dropPath;
     bool aux = false; // --aux: a sidechain signal that goes on and off, and the extra outputs
     bool saveWhileAutomating = false;
     int automateSeconds = 0;
@@ -207,6 +246,8 @@ int main (int argc, char** argv)
         else if (a == "--wav" && i + 1 < argc) wavPath = argv[++i];
         else if (a == "--preset" && i + 1 < argc) presetPath = argv[++i];
         else if (a == "--load-file" && i + 1 < argc) loadFile = argv[++i]; // a preset in the plugin's own format
+        else if (a == "--drop" && i + 1 < argc) dropPath = argv[++i]; // a file dropped on the window: a WAV sample, for example
+        else if (a == "--sample" && i + 1 < argc) samplePath = argv[++i]; // a WAV file as the channel's sample (Granulizer)
         else if (a == "--new") newInstance = true; // like picking the plugin in Fruitcase: FL's default preset
         else if (a == "--presets" && i + 1 < argc) presetSteps = std::atoi (argv[++i]);
         else if (a == "--params" && i + 1 < argc) showParams = std::atoi (argv[++i]);
@@ -260,6 +301,7 @@ int main (int argc, char** argv)
         return IDOK;
     };
 
+    cb.decodeAudio = readWav;
     cb.editorResized = [] (int w, int h) { std::printf ("  [editor resized] %d x %d\n", w, h); };
 
     std::string err;
@@ -392,6 +434,13 @@ int main (int argc, char** argv)
         state::Bytes blob { std::istreambuf_iterator<char> (f), {} };
         auto s = state::read (blob, &err);
         if (! s) { std::printf ("state read failed: %s\n", err.c_str()); return 1; }
+        std::vector<flhost::SampleFile> files;
+        for (const auto& f : s->samples)
+        {
+            std::printf ("sample in the state: %s (%zu bytes%s)\n", f.name.c_str(), f.file ? f.file->size() : 0, f.isChannelSample ? ", channel" : "");
+            files.push_back ({ f.name, f.file, f.isChannelSample });
+        }
+        plug->setSavedSamples (std::move (files));
         plug->restoreState (s->data);
         std::printf ("restored %zu-byte %s state (FLBR v%u)\n", s->data.size(), s->pluginId.c_str(), s->sourceVersion);
     }
@@ -461,6 +510,9 @@ int main (int argc, char** argv)
         for (int i = 0; i < std::min (showParams, plug->numParams()); ++i)
             std::printf ("  param %3d %-28s = %s\n", i, plug->paramName (i).c_str(), plug->paramText (i).c_str());
     }
+
+    if (! samplePath.empty()) std::printf ("sample: %s\n", plug->loadSample (samplePath) ? "loaded" : "NOT loaded");
+    if (! dropPath.empty()) std::printf ("drop: %s\n", plug->dropFile (dropPath) ? "taken" : "NOT taken");
 
     // After the state, as when a DAW connects it late, but before --param: a selector can only pick what's connected.
     if (aux) { plug->sidechainConnected(); pump(); }
@@ -671,6 +723,7 @@ int main (int argc, char** argv)
         ps.absPath = entry->dll.string();
         ps.platform = state::currentPlatform();
         ps.data = saved;
+        for (const auto& f : plug->samples()) ps.samples.push_back ({ f.name, f.file, f.isChannelSample });
         const auto blob = state::write (ps);
         std::ofstream (saveStatePath, std::ios::binary).write ((const char*) blob.data(), (std::streamsize) blob.size());
         std::printf ("wrote FLBR state %s (%zu bytes)\n", saveStatePath.c_str(), blob.size());

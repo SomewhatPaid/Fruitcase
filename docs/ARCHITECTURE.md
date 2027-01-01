@@ -72,6 +72,8 @@ repeat: 4-byte tag, u32 length, bytes
   PMAP  slot → hosted-parameter index map
   PNAM  optional: name of the last loaded/saved FL preset (UTF-8); only written when there is one
   PBND  optional: pitch bend range in semitones (u32, 1 to 48); only written when it isn't 2
+  SMPL  optional, one per audio file the sound uses: flags (u32, 1 = the channel's sample), path (u32 length + bytes, as the
+        plugin stores it), then the audio file itself; nothing after the path if the file is above 64 MB
   DATA  the hosted plugin's own saved state, opaque and passed through unchanged
 ```
 

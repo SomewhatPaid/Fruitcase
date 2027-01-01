@@ -7,6 +7,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <commdlg.h>
 #include <mmsystem.h>
 #include <objidl.h>
 
@@ -26,7 +27,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -47,6 +51,7 @@ constexpr int kFromMidiMaxOld = 1 << 16; // see detectParamScale
 constexpr int kMaxVoices = 256;
 constexpr int kPluginLoaded = 40; // FPD_PluginLoaded, missing from the crate's header
 constexpr int kWaveTables = 6;
+constexpr int kDroppedFile = 2; // FPD_LoadFile index for a file dropped on the plugin; missing from the crate's header
 
 template <typename T> intptr_t bitsOf (T v)
 {
@@ -747,9 +752,9 @@ public:
         lastL = lv; lastR = rv;
     }
 
-    bool _stdcall LoadSample (TSampleHandle&, char* name, PWaveFormatExtensible, int) override { unsupported ("LoadSample", name); return false; }
-    void* _stdcall GetSampleData (TSampleHandle, int& length) override { length = 0; return nullptr; }
-    void _stdcall CloseSample (TSampleHandle) override {}
+    bool _stdcall LoadSample (TSampleHandle&, char* name, PWaveFormatExtensible, int flags) override;
+    void* _stdcall GetSampleData (TSampleHandle, int& length) override;
+    void _stdcall CloseSample (TSampleHandle) override;
     int _stdcall GetSongMixingTime() override { return (int) GetSongMixingTime_A(); }
     double _stdcall GetSongMixingTime_A() override { return ppq.load() * kPPQ; }
     double _stdcall GetSongPlayingTime() override { return ppq.load() * kPPQ; }
@@ -757,7 +762,7 @@ public:
     void* _stdcall GetSendBuffer (intptr_t) override { return nullptr; }
     void _stdcall PlugMsg_Delayed (TPluginTag, intptr_t msg) override;
     void _stdcall PlugMsg_Kill (TPluginTag, intptr_t) override {}
-    void _stdcall GetSampleInfo (TSampleHandle, PSampleInfo info) override { if (info) std::memset (info, 0, sizeof (*info)); }
+    void _stdcall GetSampleInfo (TSampleHandle, PSampleInfo info) override;
     void _stdcall DistWave_32FM (int, int, void*, int, float, float, float) override {}
     void* _stdcall GetMixBuffer (int num) override { return num == 0 ? currentBuffer : nullptr; }
     void* _stdcall GetInsBuffer (TPluginTag, int) override { return nullptr; }
@@ -800,7 +805,6 @@ public:
     FRUITCASE_SPARE (57) FRUITCASE_SPARE (58) FRUITCASE_SPARE (59) FRUITCASE_SPARE (60)
 #undef FRUITCASE_SPARE
     void spareCalled (int slot);
-    void unsupported (const char* what, const char* arg); // logs the first call of a host method we don't implement
 
     WinHostedPlugin& owner;
     MixGate gate;
@@ -926,6 +930,7 @@ public:
         FC_GUARD ("Dispatcher", plug->Dispatcher (FPD_ProcessMode, 0, offline ? (PM_HQ_NonRealtime | PM_IsRendering) : PM_Normal));
         FC_GUARD ("Dispatcher", plug->Dispatcher (FPD_SetEnabled, 0, 1));
         sendRouting();
+        followSampleRate();
     }
 
     void setOffline (bool isOffline) override
@@ -1316,10 +1321,12 @@ public:
     {
         ++savesRunning;
         MemoryStream s;
+        bank.beginSave();
+        clearStackBelow();
         const bool ok = FC_GUARD ("SaveRestoreState", plug->SaveRestoreState (&s, TRUE));
         --savesRunning;
         const std::lock_guard<std::mutex> l (goodStateLock);
-        if (ok) goodState = std::move (s.data);
+        if (ok) { goodState = std::move (s.data); bank.endSave(); }
         return goodState;
     }
 
@@ -1389,9 +1396,128 @@ public:
         bool first = false;
         { const std::lock_guard<std::mutex> l (goodStateLock); first = goodState.empty(); }
         if (first) keep();
+        bank.forgetFailures();
         if (FC_GUARD ("SaveRestoreState", plug->SaveRestoreState (&s, FALSE))) keep();
         sendRouting();
         return true;
+    }
+
+    // --- samples
+    bool takesSample() const override { return (info_.flags & (FPF_GetChanSample | FPF_GetChanCustomShape)) != 0; }
+
+    std::string sampleName() const override
+    {
+        const auto s = bank.find (channelSample);
+        return s ? s->source.name : std::string();
+    }
+
+    std::vector<SampleFile> samples() const override { return bank.inUse(); }
+
+    void setSavedSamples (std::vector<SampleFile> files) override
+    {
+        const auto channel = std::find_if (files.begin(), files.end(), [] (const SampleFile& f) { return f.isChannelSample; });
+        const auto own = channel != files.end() ? std::optional<SampleFile> (*channel) : std::nullopt;
+        bank.setSaved (std::move (files));
+        bank.forgetFailures();
+        if (! own) return;
+        auto f = *own;
+        if (! f.file) f.file = readFile (fs::path (f.name));
+        if (! setChannelSample (f)) bank.noteFailed (*own);
+    }
+
+    bool loadSample (const fs::path& path) override
+    {
+        return takesSample() && setChannelSample ({ pluginPath (path), readFile (path), true });
+    }
+
+    void removeSample() override
+    {
+        bank.forgetFailures();
+        if (channelSample == 0) return;
+        const auto old = std::exchange (channelSample, 0);
+        giveChannelSample();
+        bank.close (old);
+        stateChanged();
+    }
+
+    bool dropFile (const fs::path& path) override
+    {
+        if (plug == nullptr || crashed.load()) return false;
+        const auto name = pluginPath (path);
+        const int before = samplesLoaded;
+        intptr_t taken = 0;
+        allNotesOff();
+        FC_GUARD ("Dispatcher", taken = plug->Dispatcher (FPD_LoadFile, kDroppedFile, (intptr_t) name.c_str()));
+        stateChanged();
+        if (taken != 0 || samplesLoaded != before) return true;
+        return loadSample (path);
+    }
+
+    bool hostLoadSample (TSampleHandle& handle, char* name, PWaveFormatExtensible format, int flags)
+    {
+        const std::size_t len = name != nullptr ? pathmgr::safeStrLen (name) : 0;
+        if (name == nullptr || len == (std::size_t) -1) return false;
+        std::string path (name, len);
+        const auto known = bank.find (handle);
+        if ((flags & FHLS_GetName) == 0) log ("LoadSample '" + path + "' flags " + std::to_string (flags));
+        const auto answer = [&] (const std::string& p) { if (p.size() < 256) std::memcpy (name, p.c_str(), p.size() + 1); };
+        if (flags & FHLS_ShowDialog)
+        {
+            path = askForSample();
+            if (path.empty()) return false;
+        }
+        if (flags & FHLS_GetName)
+        {
+            if (known == nullptr) return false;
+            setFormat (*known, format);
+            answer (known->source.name);
+            return true;
+        }
+        if (path.empty()) return false;
+
+        SampleFile f { packed (path), nullptr, false };
+        if ((flags & FHLS_ForceReload) == 0) f.file = bank.savedFile (f.name);
+        if (! f.file)
+        {
+            f.file = readFile (fs::path (path));
+            if (! f.file)
+                if (const auto* found = (const char*) hostDispatcher (FHD_LocateDataFile, 0, (intptr_t) path.c_str())) f.file = readFile (fs::path (found));
+            if (! f.file) f.file = bank.savedFile (f.name);
+        }
+        auto s = decode (f, (flags & FHLS_NoResampling) != 0);
+        if (! s)
+        {
+            log ("could not load the sample '" + path + "'");
+            if (f.file) bank.noteFailed (f);
+            return false;
+        }
+        setFormat (*s, format);
+        host.gate.lock();
+        handle = bank.put (handle, s);
+        host.gate.unlock();
+        ++samplesLoaded;
+        answer (path);
+        return true;
+    }
+
+    void hostSampleInfo (TSampleHandle handle, PSampleInfo info)
+    {
+        if (info == nullptr) return;
+        const int size = std::min (info->Size, (int) sizeof (*info));
+        if (size < (int) offsetof (TSampleInfo, Reserved)) return;
+        TSampleInfo r {};
+        r.Size = info->Size;
+        r.LoopStart = -1;
+        if (const auto s = bank.find (handle))
+        {
+            r.NumChans = info->NumChans == 1 || info->NumChans == 2 ? info->NumChans : s->channels;
+            r.Format = info->Format == 0 || info->Format == 1 ? info->Format : s->isFloat ? 1 : 0;
+            r.Data = const_cast<void*> (s->data (r.NumChans, r.Format == 1));
+            r.Length = r.SolidLength = (int) s->audio.frames();
+            r.LoopEnd = r.Length;
+            r.SmpRateConv = s->audio.sampleRate / sampleRate;
+        }
+        std::memcpy (info, &r, (size_t) size);
     }
 
     // Has an effect look up its sidechain and extra outputs (FHD_GetNumInOut). Needed after every restored state too:
@@ -1543,6 +1669,130 @@ public:
     void log (const std::string& s) { if (callbacks.log) callbacks.log (s); }
 
 private:
+    // Some plugins (3x Osc, Fruit Kick, Kepler Exo) write a few bytes they never set into their state, whatever the stack
+    // held. Zero, so that the state of an unchanged plugin doesn't change from save to save.
+    __declspec (noinline) static void clearStackBelow()
+    {
+        volatile char below[32 * 1024];
+        for (auto& b : below) b = 0;
+    }
+
+    static FileBytes readFile (const fs::path& p)
+    {
+        std::error_code ec;
+        if (! fs::is_regular_file (p, ec)) return nullptr;
+        std::ifstream f (p, std::ios::binary);
+        std::vector<std::uint8_t> bytes { std::istreambuf_iterator<char> (f), {} };
+        return bytes.empty() ? nullptr : std::make_shared<const std::vector<std::uint8_t>> (std::move (bytes));
+    }
+
+    // A path as FL plugins take them: in the Windows code page, at most 255 characters. Short names help where that fails.
+    static std::string pluginPath (const fs::path& p)
+    {
+        const auto narrow = [] (const std::wstring& w, bool& exact) {
+            BOOL lossy = FALSE;
+            char b[1024] {};
+            const bool utf8 = GetACP() == CP_UTF8; // it has no "lossy"
+            const int n = WideCharToMultiByte (CP_ACP, utf8 ? 0 : WC_NO_BEST_FIT_CHARS, w.c_str(), -1, b, sizeof b - 1, nullptr, utf8 ? nullptr : &lossy);
+            exact = n > 0 && ! lossy && n <= 256;
+            return std::string (b);
+        };
+        bool exact = false;
+        const auto name = narrow (p.wstring(), exact);
+        if (exact) return name;
+        wchar_t shorter[1024] {};
+        const DWORD n = GetShortPathNameW (p.c_str(), shorter, 1024);
+        if (n == 0 || n >= 1024) return name;
+        const auto s = narrow (shorter, exact);
+        return exact ? s : name;
+    }
+
+    std::string packed (std::string path) const
+    {
+        if (_strnicmp (path.c_str(), progPath.c_str(), progPath.size()) == 0) path.replace (0, progPath.size(), "%FLStudioFactoryData%\\");
+        return path;
+    }
+
+    std::shared_ptr<LoadedSample> decode (SampleFile f, bool keepRate) const
+    {
+        AudioData a;
+        if (! f.file || ! callbacks.decodeAudio || ! callbacks.decodeAudio (*f.file, a)) return nullptr;
+        if (a.channels < 1 || a.channels > 2 || a.sampleRate <= 0.0 || a.frames() == 0 || a.frames() > 0x7fffffff / 8) return nullptr;
+        for (auto& x : a.samples) if (! std::isfinite (x)) x = 0.0f;
+        if (f.file->size() > kMaxKeptSampleBytes) f.file = nullptr;
+        auto s = std::make_shared<LoadedSample> (std::move (f), keepRate ? std::move (a) : resampled (a, sampleRate));
+        s->keepsOwnRate = keepRate;
+        return s;
+    }
+
+    static void setFormat (LoadedSample& s, PWaveFormatExtensible format)
+    {
+        if (format == nullptr) return;
+        const auto& w = format->WaveFormatEx;
+        if (w.nChannels == 1 || w.nChannels == 2) s.channels = w.nChannels;
+        if (w.wBitsPerSample == 16 || w.wBitsPerSample == 32) s.isFloat = w.wBitsPerSample == 32;
+    }
+
+    bool setChannelSample (const SampleFile& f)
+    {
+        auto s = decode (f, false);
+        if (! s || plug == nullptr || crashed.load()) return false;
+        bank.forgetFailures();
+        channelSample = bank.put (channelSample, s);
+        ++samplesLoaded;
+        giveChannelSample();
+        stateChanged();
+        return ! crashed.load();
+    }
+
+    // Tells the plugin which sample its channel holds: as a handle (Granulizer) and as one cycle of a wave (3x Osc).
+    void giveChannelSample()
+    {
+        allNotesOff();
+        host.gate.lock();
+        std::fill (channelShape.begin(), channelShape.end(), 0.0f);
+        if (const auto s = bank.find (channelSample))
+        {
+            const auto* mono = static_cast<const float*> (s->data (1, true));
+            const auto last = s->audio.frames() - 1;
+            for (size_t i = 0; i < channelShape.size(); ++i)
+            {
+                const double at = (double) i * (double) (last + 1) / (double) channelShape.size();
+                const auto k = std::min ((size_t) at, last);
+                channelShape[i] = mono[k] + (mono[std::min (k + 1, last)] - mono[k]) * (float) (at - (double) k);
+            }
+        }
+        FC_GUARD ("Dispatcher", plug->Dispatcher (FPD_ChanSampleChanged, channelSample,
+                                                  (info_.flags & FPF_GetChanCustomShape) != 0 ? (intptr_t) channelShape.data() : 0));
+        host.gate.unlock();
+    }
+
+    // Samples are converted to the DAW's sample rate when they're loaded, so a new rate needs them again.
+    void followSampleRate()
+    {
+        if (std::exchange (samplesForRate, sampleRate) == sampleRate) return;
+        if (const auto s = bank.find (channelSample); s && s->source.file) setChannelSample (s->source);
+        const auto files = bank.inUse();
+        if (std::any_of (files.begin(), files.end(), [] (const SampleFile& f) { return ! f.isChannelSample; }))
+        {
+            bank.setSaved (files);
+            restoreState (saveState());
+        }
+    }
+
+    std::string askForSample() const
+    {
+        wchar_t file[1024] {};
+        OPENFILENAMEW o {};
+        o.lStructSize = sizeof o;
+        o.hwndOwner = editorOpen ? GetAncestor ((HWND) plug->EditorHandle, GA_ROOT) : nullptr;
+        o.lpstrFilter = L"Audio files\0*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3\0All files\0*.*\0";
+        o.lpstrFile = file;
+        o.nMaxFile = 1024;
+        o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_HIDEREADONLY;
+        return GetOpenFileNameW (&o) ? pluginPath (file) : std::string();
+    }
+
     static bool fail (std::string* error, const char* why) { if (error) *error = why; return false; }
 
     void sendTempo (double bpm)
@@ -1728,6 +1978,12 @@ private:
     TFruityPlug* plug = nullptr;
     PluginInfo info_;
 
+    SampleBank bank;
+    TSampleHandle channelSample = 0; // 0 = none
+    std::vector<float> channelShape = std::vector<float> (WaveT_Size);
+    int samplesLoaded = 0;
+    double samplesForRate = 0.0;
+
     double sampleRate = 44100.0;
     int blockSize = 512;
     bool offline = false;
@@ -1771,7 +2027,7 @@ private:
     std::mutex msgLock;
     std::vector<intptr_t> delayedMsgs;
     std::set<intptr_t> loggedUnknown;
-    std::string locatedFile; // FHD_LocateDataFile result (must outlive the call)
+    std::string locatedFile, packedFile; // FHD_LocateDataFile and FHD_PackDataFile results (must outlive the call)
     int traced = 0;
     bool loggedRefusedVoice = false;
 };
@@ -1801,14 +2057,23 @@ void _stdcall Host::GetInBuffer (TPluginTag, intptr_t index, PIOBuffer b)
 int _stdcall Host::Voice_ProcessEvent (intptr_t sender, intptr_t eventId, intptr_t, intptr_t) { return owner.voiceQuery (sender, eventId); }
 void _stdcall Host::PlugMsg_Delayed (TPluginTag, intptr_t msg) { owner.queueDelayedMessage (msg); }
 void Host::spareCalled (int slot) { owner.log ("plugin called unknown host method in vtable slot " + std::to_string (slot)); }
-void Host::unsupported (const char* what, const char* arg)
+bool _stdcall Host::LoadSample (TSampleHandle& handle, char* name, PWaveFormatExtensible format, int flags)
 {
-    static std::atomic<int> logged { 0 };
-    if (logged.fetch_add (1) >= 8) return;
-    const std::size_t n = pathmgr::safeStrLen (arg);
-    owner.log (std::string ("plugin called unimplemented host method ") + what + " ("
-               + (n == 0 || n == (std::size_t) -1 ? std::string() : std::string (arg, n)) + ")");
+    return owner.hostLoadSample (handle, name, format, flags);
 }
+void* _stdcall Host::GetSampleData (TSampleHandle handle, int& length)
+{
+    const auto s = owner.bank.find (handle);
+    length = s ? (int) s->audio.frames() : 0;
+    return s ? const_cast<void*> (s->data (s->channels, s->isFloat)) : nullptr;
+}
+void _stdcall Host::CloseSample (TSampleHandle handle)
+{
+    gate.lock();
+    owner.bank.close (handle);
+    gate.unlock();
+}
+void _stdcall Host::GetSampleInfo (TSampleHandle handle, PSampleInfo info) { owner.hostSampleInfo (handle, info); }
 
 intptr_t WinHostedPlugin::hostDispatcher (intptr_t id, intptr_t index, intptr_t value)
 {
@@ -1922,7 +2187,25 @@ intptr_t WinHostedPlugin::hostDispatcher (intptr_t id, intptr_t index, intptr_t 
                 std::error_code ec;
                 if (fs::exists (f, ec)) { locatedFile = f.string(); return (intptr_t) locatedFile.c_str(); }
             }
-            return 0;
+            // Gone from this computer, but the project has its audio: the plugin then asks LoadSample for it.
+            locatedFile = packed ((flDir / name).string());
+            if (! bank.isKnown (locatedFile)) return 0;
+            return (intptr_t) locatedFile.c_str();
+        }
+        // The path a plugin stores in its state. FL's own files are named relative to FL's folder, so they're found in
+        // another FL version too.
+        case FHD_PackDataFile:
+        {
+            const std::size_t len = pathmgr::safeStrLen ((const void*) value);
+            if (len == 0 || len == (std::size_t) -1) return 0;
+            packedFile = packed (std::string ((const char*) value, len));
+            bank.notePacked (packedFile);
+            return (intptr_t) packedFile.c_str();
+        }
+        case FHD_SelectChanSample:
+        {
+            const auto path = askForSample();
+            return ! path.empty() && loadSample (fs::path (path)) ? 1 : 0;
         }
         case FHD_CheckProdCode:     // reserved by Image-Line; licensing-related. Never faked.
         default:

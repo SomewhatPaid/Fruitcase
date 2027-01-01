@@ -5,6 +5,8 @@
 #include "Trace.h"
 #include "state/Fst.h"
 
+#include <juce_audio_formats/juce_audio_formats.h>
+
 #include <fstream>
 #include <iterator>
 
@@ -102,6 +104,25 @@ bool FruitcaseProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
 
 // --- hosting -----------------------------------------------------------------------------------
 
+static bool decodeAudio (const std::vector<std::uint8_t>& file, flhost::AudioData& out)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (std::unique_ptr<juce::InputStream> (new juce::MemoryInputStream (file.data(), file.size(), false))));
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0) return false;
+    constexpr double kMaxMinutes = 20.0; // it's held in memory, decoded
+    const int length = (int) juce::jmin ((double) reader->lengthInSamples, reader->sampleRate * 60.0 * kMaxMinutes, 2.0e8);
+    juce::AudioBuffer<float> audio (juce::jmin (2, (int) reader->numChannels), length);
+    if (! reader->read (&audio, 0, length, 0, true, true)) return false;
+    out.sampleRate = reader->sampleRate;
+    out.channels = audio.getNumChannels();
+    out.samples.resize ((size_t) length * (size_t) out.channels);
+    for (int c = 0; c < out.channels; ++c)
+        for (int i = 0; i < length; ++i)
+            out.samples[(size_t) i * (size_t) out.channels + (size_t) c] = audio.getSample (c, i);
+    return true;
+}
+
 flhost::HostCallbacks FruitcaseProcessor::makeCallbacks()
 {
     flhost::HostCallbacks cb;
@@ -109,6 +130,7 @@ flhost::HostCallbacks FruitcaseProcessor::makeCallbacks()
     cb.paramChangedByPlugin = [this] (int index) {
         if (index >= 0 && index < kMaxFlParams) changedByPlugin[(size_t) index] = true;
     };
+    cb.decodeAudio = decodeAudio;
     cb.paramNamesChanged = [this] { namesChanged = true; };
     // Run later on the message thread: the DAW may have removed this Fruitcase by then.
     const auto later = [ifAlive = std::weak_ptr<bool> (alive)] (auto work) {
@@ -148,6 +170,9 @@ bool FruitcaseProcessor::loadPlugin (const flhost::FlPluginEntry& entry, const s
     if (hasSidechain()) p->sidechainConnected();
     if (stateToRestore != nullptr)
     {
+        std::vector<flhost::SampleFile> files;
+        for (const auto& s : pendingSamples) files.push_back ({ s.name, s.file, s.isChannelSample });
+        p->setSavedSamples (std::move (files));
         if (! stateToRestore->empty()) p->restoreState (*stateToRestore);
     }
     else if (auto def = flhost::newInstancePreset (*flDir, entry))
@@ -176,10 +201,18 @@ bool FruitcaseProcessor::loadPlugin (const flhost::FlPluginEntry& entry, const s
     currentPreset = -1;
     lastError.clear();
     pendingMap.clear();
+    pendingSamples.clear();
     refreshSlots (true);
     setLatencySamples (hostedLatency());
     sendChangeMessage();
     return true;
+}
+
+static std::vector<state::Sample> samplesOf (const flhost::HostedPlugin& p)
+{
+    std::vector<state::Sample> all;
+    for (auto& f : p.samples()) all.push_back ({ f.name, f.file, f.isChannelSample });
+    return all;
 }
 
 bool FruitcaseProcessor::reloadCrashed()
@@ -187,12 +220,14 @@ bool FruitcaseProcessor::reloadCrashed()
     if (! hasCrashed() || ! hostedEntry) return false;
     const auto entry = *hostedEntry;
     const auto settings = hosted->saveState();
+    pendingSamples = samplesOf (*hosted);
     const auto name = presetName;
     auto chunks = carriedChunks;
     pendingMap.assign (slotParam.begin(), slotParam.end()); // the DAW's automation stays on the same knobs
     if (! loadPlugin (entry, &settings))
     {
         pendingMap.clear();
+        pendingSamples.clear();
         return false;
     }
     {
@@ -314,6 +349,43 @@ bool FruitcaseProcessor::loadPreset (int index)
     refreshSlots (true);
     sendChangeMessage();
     return true;
+}
+
+static std::filesystem::path toPath (const juce::File& f) { return std::filesystem::path (f.getFullPathName().toWideCharPointer()); }
+
+juce::String FruitcaseProcessor::getSampleName() const
+{
+    if (! hosted) return {};
+    const auto path = hosted->sampleName();
+    return juce::String (path.c_str() + (path.find_last_of ("/\\") + 1)); // npos + 1 = 0
+}
+
+bool FruitcaseProcessor::loadSample (const juce::File& file)
+{
+    const bool ok = takesSample() && hosted->loadSample (toPath (file));
+    lastError = ok ? juce::String() : "Could not load " + file.getFileName() + " as a sample";
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); // the DAW should ask to save the project
+    sendChangeMessage();
+    return ok;
+}
+
+void FruitcaseProcessor::removeSample()
+{
+    if (! takesSample()) return;
+    hosted->removeSample();
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    sendChangeMessage();
+}
+
+bool FruitcaseProcessor::dropFile (const juce::File& file)
+{
+    if (! hosted || hosted->isCrashed()) return false;
+    const bool ok = hosted->dropFile (toPath (file));
+    lastError = ok ? juce::String() : getLoadedId() + " didn't take " + file.getFileName();
+    if (ok) refreshSlots (true); // it may have been a preset
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    sendChangeMessage();
+    return ok;
 }
 
 juce::File FruitcaseProcessor::getUserPresetFolder() const
@@ -744,6 +816,7 @@ void FruitcaseProcessor::getStateInformation (juce::MemoryBlock& dest)
     ps.platform = state::currentPlatform();
     for (int i = 0; i < kNumSlots; ++i) ps.paramMap.push_back (slotParam[(size_t) i]);
     ps.data = plugin->saveState();
+    ps.samples = samplesOf (*plugin); // after saveState, which tells which ones the sound uses
     const auto bytes = state::write (ps);
     dest.replaceAll (bytes.data(), bytes.size());
     trace::event (this, "proc.getState", -1, 0.0, (int) bytes.size());
@@ -779,6 +852,7 @@ void FruitcaseProcessor::setStateInformation (const void* data, int size)
     // Up to 0.1.2 there were 64; they mean the same, and the rest start empty.
     const auto savedSlots = s->paramMap.size();
     pendingMap = savedSlots == 64 || savedSlots == (size_t) kNumSlots ? s->paramMap : std::vector<std::int32_t> {};
+    pendingSamples = std::move (s->samples);
     if (! loadPlugin (*entry, &s->data))
         return keepUnloaded (lastError + ".");
     {
@@ -817,6 +891,8 @@ juce::String FruitcaseProcessor::getStatusText() const
     if (lastError.isNotEmpty()) return lastError;
     if (! flDir) return "FL Studio installation not found";
     if (uiscalesetting::needsRestart()) return "Restart your DAW to change the UI scale";
+    if (takesSample() && (hosted->info().shortName == "Granulizer") && getSampleName().isEmpty())
+        return "Drop a sample on this window, or pick one in the \"...\" menu";
     if (hosted)
     {
         juce::String s = juce::String (hosted->info().longName) + " - " + juce::String (hosted->numParams()) + " parameters";

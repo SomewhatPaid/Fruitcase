@@ -8,6 +8,7 @@ class FruitcaseProcessor;
 
 // Top bar (plugin picker + status) with the hosted FL plugin's own editor embedded below.
 class FruitcaseEditor final : public juce::AudioProcessorEditor,
+                              public juce::FileDragAndDropTarget,
                               private juce::ChangeListener,
                               private juce::Timer
 {
@@ -17,6 +18,10 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    // Windows also sends files dropped on the FL plugin's window here, unless the plugin takes them itself.
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int, int) override;
 
 private:
     static constexpr int kBarHeight = 40;
@@ -36,6 +41,7 @@ private:
     void showPresetMenu();
     void stepPreset (int delta);
     void savePresetAs();
+    void chooseSample();
 
     void refreshUpdateButton();
     void showUpdateMenu();
@@ -51,7 +57,7 @@ private:
     int noticeTicks = 0;
     int knobMovesShown = 0;
     bool askedForCheck = false; // only a check the user asked for reports "up to date" or a failure
-    std::unique_ptr<juce::FileChooser> saveChooser;
+    std::unique_ptr<juce::FileChooser> saveChooser, sampleChooser;
     juce::Label status;
     bool hostedEditorOpen = false;
     const void* attachedPlugin = nullptr; // identity only, never dereferenced

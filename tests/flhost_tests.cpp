@@ -187,6 +187,54 @@ static void testNewestInstall (const fs::path& root)
 }
 #endif
 
+static AudioData sine (double rate, double hz, int channels)
+{
+    AudioData a { rate, channels, {} };
+    for (int i = 0; i < (int) rate; ++i)
+        for (int c = 0; c < channels; ++c) a.samples.push_back ((c == 0 ? 0.5f : -0.5f) * (float) std::sin (2.0 * 3.14159265358979 * hz * i / rate));
+    return a;
+}
+
+static void testSamples()
+{
+    for (const auto& [from, to] : std::vector<std::pair<double, double>> { { 22050, 44100 }, { 48000, 44100 }, { 44100, 96000 } })
+    {
+        const auto out = resampled (sine (from, 440.0, 2), to), want = sine (to, 440.0, 2);
+        CHECK (out.sampleRate == to && out.channels == 2 && out.frames() == want.frames());
+        float off = 0.0f;
+        for (std::size_t i = 400; i + 400 < std::min (out.samples.size(), want.samples.size()); ++i) off = std::max (off, std::abs (out.samples[i] - want.samples[i]));
+        CHECK (off < 0.005f);
+    }
+    const auto high = resampled (sine (96000, 30000.0, 1), 44100); // above what 44.1 kHz can hold: gone, not folded down
+    float left = 0.0f;
+    for (std::size_t i = 400; i + 400 < high.samples.size(); ++i) left = std::max (left, std::abs (high.samples[i]));
+    CHECK (left < 0.01f);
+
+    const auto file = [] (std::uint8_t b) { return std::make_shared<const std::vector<std::uint8_t>> (1, b); };
+    const auto loaded = [&] (const char* name, std::uint8_t b, bool channel) { return std::make_shared<LoadedSample> (SampleFile { name, file (b), channel }, sine (100, 1, 2)); };
+    const auto s = loaded ("x.wav", 1, false);
+    const auto* mono = static_cast<const float*> (s->data (1, true));
+    CHECK (std::abs (mono[10]) < 1e-6f); // left and right cancel out
+    CHECK (static_cast<const std::int16_t*> (s->data (2, false))[2 * 25] == -static_cast<const std::int16_t*> (s->data (2, false))[2 * 25 + 1]);
+
+    SampleBank bank;
+    bank.setSaved ({ { "C:\\A.wav", file (7), false }, { "lost.wav", file (8), true } });
+    CHECK (bank.savedFile ("c:\\a.WAV") && bank.savedFile ("c:\\a.WAV")->front() == 7);
+    CHECK (! bank.savedFile ("lost.wav")); // the channel's sample isn't found by name
+    CHECK (bank.inUse().empty());
+    bank.noteFailed ({ "lost.wav", file (8), true });
+    CHECK (bank.inUse().size() == 1 && bank.inUse()[0].isChannelSample); // kept, though it couldn't be loaded
+    bank.forgetFailures();
+    const auto h = bank.put (0, loaded ("b.wav", 1, false));
+    CHECK (h != 0 && bank.put (h, loaded ("c.wav", 2, false)) == h && bank.inUse().size() == 1 && bank.inUse()[0].name == "c.wav");
+    bank.close (h);
+    CHECK (bank.inUse().empty() && bank.find (h) == nullptr);
+    bank.beginSave();
+    bank.notePacked ("B.wav");
+    bank.endSave();
+    CHECK (bank.inUse().size() == 1 && bank.inUse()[0].name == "b.wav"); // closed, but the saved state names it
+}
+
 int main()
 {
     testPianoNotes();
@@ -319,6 +367,7 @@ int main()
     testUiScale();
     testWindowLimits();
 #endif
+    testSamples();
 
     fs::remove_all (root, ec);
     std::printf (failures == 0 ? "all flhost tests passed\n" : "%d failure(s)\n", failures);

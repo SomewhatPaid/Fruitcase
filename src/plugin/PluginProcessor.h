@@ -77,6 +77,12 @@ public:
     // Instrument: how far the pitch wheel bends, in semitones. Belongs to this Fruitcase, whatever plugin or preset is loaded.
     int getBendRange() const { return bendRange; }
     void setBendRange (int semitones);
+    // Samples (Fruity Granulizer, Slicer, ...). The audio is saved with the project. False and a status text on failure.
+    bool takesSample() const { return hosted && ! hosted->isCrashed() && hosted->takesSample(); }
+    juce::String getSampleName() const; // the file's name, "" = none
+    bool loadSample (const juce::File&);
+    void removeSample();
+    bool dropFile (const juce::File&); // dropped on the window: a sample, or what else the plugin takes
     // Saves the current sound as an FL preset (.fst). Returns false and sets the status text on failure.
     bool savePreset (const juce::File& file);
     // The user's FL preset folder for the loaded plugin (may not exist yet); invalid if unknown.
@@ -122,6 +128,7 @@ private:
     std::vector<int> paramSlot;
     int knobMoves = 0, movedKnob = -1;      // moves by the user in the FL plugin's window, message thread only
     std::vector<float> lastKnown;           // last value seen per FL parameter (the value before a first move)
+    std::vector<state::Sample> pendingSamples; // the samples of a state being restored, likewise
     std::vector<std::int32_t> pendingMap;   // slot map of a state being restored, applied by loadPlugin
     // When the DAW last sent each slot to the plugin (ms counter). The plugin then reports that
     // parameter as changed; within kEchoMs that is our own echo, not the user, and must not go back

@@ -3,6 +3,7 @@
 #include "state/Flbr.h"
 #include "state/Fst.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -339,6 +340,36 @@ static void testFactoryPresets()
     if (tested == 0) std::printf ("note: FL Studio not found, factory preset test skipped\n");
 }
 
+static void testSamples()
+{
+    PluginState s;
+    s.pluginId = "Fruity Slicer";
+    s.data = { 1, 2, 3 };
+    const auto without = write (s);
+    const Bytes audio { 'R', 'I', 'F', 'F', 0, 255 };
+    s.samples.push_back ({ "C:\\loops\\M\xfcsik.wav", std::make_shared<const Bytes> (audio), false });
+    s.samples.push_back ({ "D:\\huge.wav", nullptr, true }); // only its path is saved
+    const auto blob = write (s);
+    const auto r = read (blob);
+    CHECK (r.has_value());
+    if (! r) return;
+    CHECK (r->samples.size() == 2);
+    CHECK (r->samples[0].name == s.samples[0].name && r->samples[0].file && *r->samples[0].file == audio && ! r->samples[0].isChannelSample);
+    CHECK (r->samples[1].name == "D:\\huge.wav" && ! r->samples[1].file && r->samples[1].isChannelSample);
+    CHECK (r->unknownChunks.empty() && r->data == s.data);
+    CHECK (write (*r) == blob);
+    for (std::size_t n = 0; n < blob.size(); ++n) CHECK (! read (blob.data(), n).has_value());
+    s.samples.clear();
+    CHECK (write (s) == without); // a state without samples is written as before
+
+    Bytes bad = blob; // a name longer than its chunk
+    const char tag[] = { 'S', 'M', 'P', 'L' };
+    const auto at = std::search (bad.begin(), bad.end(), std::begin (tag), std::end (tag));
+    CHECK (at != bad.end());
+    *(at + 12) = 0xff;
+    CHECK (! read (bad).has_value());
+}
+
 static void testPluginIdFromPath()
 {
     CHECK (pluginIdFromPath ("Plugins\\Fruity\\Generators\\Sytrus\\Sytrus_x64.dll") == "Sytrus");
@@ -360,6 +391,7 @@ int main (int argc, char** argv)
     testFstRoundTrip();
     testFactoryPresets();
     testPluginIdFromPath();
+    testSamples();
 
     std::printf (failures == 0 ? "all state tests passed\n" : "%d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

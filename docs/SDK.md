@@ -168,7 +168,7 @@ consequences:
 - **`FPE_MIDI_Vol`** (channel volume, 0..127 plus the level as a float): FLEX's `.flex2pack` engine starts at zero volume and
   stays silent until it's sent; then the other packs are silent too. Fruitcase sends FLEX full volume (1.0), which leaves its
   older packs unchanged. Other plugins don't get it: FL Slayer plays twice as loud with it.
-- Other ids seen and answered 0: 9, 23, 28, 33, 35 (`SetUID`), 38, 48, 50, 67, 73, 86
+- Other ids seen and answered 0: 9, 23, 33, 35 (`SetUID`), 38, 48, 50, 67, 73, 86
   (`GetTranslationMoFile`), 88, 92, 93. Names for 60–87 are in Dplug's `types.d`.
 - Diagnostics: `FRUITCASE_TRACE=1` logs every host dispatcher call; flprobe prints stacks for Delphi
   exceptions and `FLPROBE_NOTE_DELAY_MS` delays its test note. flprobe never shows plugin popups: message
@@ -180,6 +180,19 @@ consequences:
   `--editor` opens the editor off-screen for a second. `FLPROBE_FILES=1` logs the files, registry values and
   DLLs the plugin touches (`[file]`, `[reg]`). Plugin popups can come from a DLL's initialisation, so
   only detours installed before the plugin loads catch them all (`tools/flprobe/FileTrace.h`).
+
+## Samples
+Some generators get audio from the host (`src/flhost/SampleBank.h`). `build\samplecheck.exe "<generator>"` tests it in the real plugin.
+- **The channel's sample**: plugins with `FPF_GetChanSample` (Granulizer) or `FPF_GetChanCustomShape` (3x Osc) play the sample of their FL
+  channel. `FPD_ChanSampleChanged` gives it to them: a sample handle in Index, and for a custom shape one cycle of 16384 floats in Value.
+  Their own state doesn't contain it. Granulizer then calls `LoadSample` with `FHLS_GetName` (the name buffer isn't initialised) and
+  `GetSampleInfo`.
+- **Samples by name**: Slicer and Wave Traveller call `LoadSample` with a path when a file is dropped (`FPD_LoadFile`; Index 2 = dropped)
+  and when they restore their state. Slicer copies the audio and calls `CloseSample` at once.
+- **`FHD_PackDataFile` (28)** turns a path into the one the plugin stores in its state. Answered 0, Slicer stores an empty name. FL's own files
+  become `%FLStudioFactoryData%\...`. Which files were packed during a save tells which audio belongs to the state.
+- Samples are converted to the DAW's sample rate when they're loaded, unless `FHLS_NoResampling` is set.
+- FL's WavPack files (`.wv`) can't be read yet.
 
 ## Plugin status (FL 2026, flprobe)
 - Hidden plugins are one list, `kHiddenPlugins` in `src/flhost/FlInstall.cpp` (sets `unsupportedReason` and

@@ -265,9 +265,16 @@ void FruitcaseEditor::showMoreMenu()
 {
     auto& u = processor.getUpdates();
     const bool automatic = u.isAutomatic();
-    enum { check = 1, toggle, website, bendBase = 100, scaleBase = 1000 }; // bendBase + semitones, scaleBase + percent
+    enum { check = 1, toggle, website, sampleLoad, sampleRemove, bendBase = 100, scaleBase = 1000 }; // bendBase + semitones, scaleBase + percent
     juce::PopupMenu menu;
     menu.addSectionHeader ("Fruitcase " + u.getCurrentVersion());
+    if (processor.takesSample())
+    {
+        const auto sample = processor.getSampleName();
+        menu.addItem (sampleLoad, sample.isEmpty() ? juce::String ("Load a sample...") : "Replace the sample (" + sample + ")...");
+        if (sample.isNotEmpty()) menu.addItem (sampleRemove, "Remove the sample");
+        menu.addSeparator();
+    }
     if constexpr (FruitcaseProcessor::isInstrument())
     {
         juce::PopupMenu bend;
@@ -309,9 +316,33 @@ void FruitcaseEditor::showMoreMenu()
                                 else
                                     safe->showNotice ("The setting couldn't be saved");
                             }
+                            if (result == sampleLoad) safe->chooseSample();
+                            if (result == sampleRemove) safe->processor.removeSample();
                             if (result == toggle) updates.setAutomatic (! automatic);
                             if (result == website) juce::URL (update::releasesPageUrl()).launchInDefaultBrowser();
                         });
+}
+
+bool FruitcaseEditor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    return files.size() == 1 && processor.getHosted() != nullptr && ! processor.hasCrashed();
+}
+
+void FruitcaseEditor::filesDropped (const juce::StringArray& files, int, int)
+{
+    // Later: the program the file comes from waits until this returns.
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<FruitcaseEditor> (this), file = juce::File (files[0])] {
+        if (safe != nullptr) safe->processor.dropFile (file);
+    });
+}
+
+void FruitcaseEditor::chooseSample()
+{
+    sampleChooser = std::make_unique<juce::FileChooser> ("Load a sample", juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+    sampleChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                [safe = juce::Component::SafePointer<FruitcaseEditor> (this)] (const juce::FileChooser& fc) {
+                                    if (safe != nullptr && fc.getResult() != juce::File()) safe->processor.loadSample (fc.getResult());
+                                });
 }
 
 void FruitcaseEditor::showPresetMenu()

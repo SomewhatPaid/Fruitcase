@@ -22,6 +22,9 @@ constexpr Tag kDATA = tag ("DATA");
 constexpr Tag kPNAM = tag ("PNAM"); // optional, written only when non-empty (added 2026-12)
 constexpr Tag kPBND = tag ("PBND"); // optional, written only when not the default (added 2026-12)
 
+constexpr Tag kSMPL = tag ("SMPL"); // optional, one per sample: u32 flags, u32 length + path, then the audio file (added 2027-01)
+constexpr std::uint32_t kChannelSample = 1; // SMPL flag
+
 void putU32 (Bytes& out, std::uint32_t v)
 {
     for (int i = 0; i < 4; ++i)
@@ -134,6 +137,16 @@ std::optional<PluginState> readV3 (Reader& r, std::string* error)
                                           && range >= 1 && range <= (std::uint32_t) kMaxBendRange)
             s.bendRange = (int) range; // anything else is kept as an unknown chunk
         else if (c.tag == kDATA) { s.data = std::move (c.data); haveData = true; }
+        else if (c.tag == kSMPL)
+        {
+            Reader sr (c.data.data(), c.data.size());
+            std::uint32_t flags = 0;
+            Bytes name;
+            if (! sr.u32 (flags) || ! sr.lenPrefixed (name)) return fail (error, "malformed SMPL");
+            const auto audio = c.data.begin() + (std::ptrdiff_t) (8 + name.size());
+            s.samples.push_back ({ toString (name), audio == c.data.end() ? nullptr : std::make_shared<const Bytes> (audio, c.data.end()),
+                                   (flags & kChannelSample) != 0 });
+        }
         else if (c.tag == kPMAP)
         {
             if (c.data.size() % 4 != 0) return fail (error, "malformed PMAP");
@@ -165,7 +178,7 @@ Bytes write (const PluginState& s)
     // PNAM and PBND are left out when they say nothing, so a state without them is written exactly as before.
     const bool hasName = ! s.presetName.empty();
     const bool hasRange = s.bendRange != kDefaultBendRange;
-    const auto count = 6 + (hasName ? 1 : 0) + (hasRange ? 1 : 0) + s.unknownChunks.size();
+    const auto count = 6 + (hasName ? 1 : 0) + (hasRange ? 1 : 0) + s.samples.size() + s.unknownChunks.size();
     putU32 (out, static_cast<std::uint32_t> (count));
 
     putChunk (out, kPLID, s.pluginId);
@@ -182,6 +195,17 @@ Bytes write (const PluginState& s)
         Bytes range;
         putU32 (range, static_cast<std::uint32_t> (s.bendRange));
         putChunk (out, kPBND, range.data(), range.size());
+    }
+
+    for (const auto& f : s.samples)
+    {
+        const auto audio = f.file ? f.file->size() : 0;
+        out.insert (out.end(), kSMPL.begin(), kSMPL.end());
+        putU32 (out, static_cast<std::uint32_t> (8 + f.name.size() + audio));
+        putU32 (out, f.isChannelSample ? kChannelSample : 0);
+        putU32 (out, static_cast<std::uint32_t> (f.name.size()));
+        out.insert (out.end(), f.name.begin(), f.name.end());
+        if (audio > 0) out.insert (out.end(), f.file->begin(), f.file->end());
     }
 
     for (const auto& c : s.unknownChunks)

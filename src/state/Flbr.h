@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -21,6 +22,14 @@ struct Chunk
     Bytes data;
 };
 
+// An audio file the plugin uses, saved with the project.
+struct Sample
+{
+    std::string name;                  // its path when it was loaded; the plugin asks for it by this name
+    std::shared_ptr<const Bytes> file; // the file itself; null if only the path is saved (very big files)
+    bool isChannelSample = false;      // the one sample loaded into the plugin (Granulizer), not one it asks for (Slicer)
+};
+
 // How far the pitch wheel bends a note, in semitones.
 constexpr int kDefaultBendRange = 2, kMaxBendRange = 48;
 
@@ -35,6 +44,7 @@ struct PluginState
     Bytes data;                     // hosted plugin's own state, opaque
     std::string presetName;         // last loaded/saved FL preset ("" = none); optional PNAM chunk
     int bendRange = kDefaultBendRange; // semitones, 1 to kMaxBendRange; optional PBND chunk
+    std::vector<Sample> samples;    // optional, one SMPL chunk each
     std::vector<Chunk> unknownChunks; // chunks from newer writers, preserved on rewrite
     std::uint32_t sourceVersion = 3;  // version the blob was read from
 };
