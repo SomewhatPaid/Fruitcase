@@ -33,6 +33,17 @@ static void pump (int ms) // timers and messages run, as in a DAW
     }
 }
 
+// Closes a message box of the FL plugin: Wave Traveller shows one for a file it can't read.
+static void CALLBACK answerMessageBox (HWND, UINT, UINT_PTR, DWORD)
+{
+    for (HWND box = nullptr; (box = FindWindowExW (nullptr, box, L"#32770", nullptr)) != nullptr;)
+    {
+        DWORD process = 0;
+        GetWindowThreadProcessId (box, &process);
+        if (process == GetCurrentProcessId()) PostMessageW (box, WM_CLOSE, 0, 0);
+    }
+}
+
 // Loudness of one second of a note.
 static float play (FruitcaseProcessor& p)
 {
@@ -243,9 +254,10 @@ int main (int argc, char** argv)
             wheel (0);
             check (top > 0.99f && h->paramNormalized (1) < 0.01f, "the mod wheel moves " + p.getKnobName (1));
             check (slotsUsed().first == before.first && before.second == 1, "without using up an automation slot, and the choice is saved");
-            h->setParamNormalized (1, 0.5f);
+            h->setParamNormalized (1, 0.7f); // a switch takes this as on
+            const float moved = h->paramNormalized (1);
             wheel (0);
-            check (std::abs (h->paramNormalized (1) - 0.5f) < 0.05f, "a repeated wheel position changes nothing");
+            check (moved > 0.5f && std::abs (h->paramNormalized (1) - moved) < 0.01f, "a repeated wheel position changes nothing");
         }
 
         const int wheelKnob = p.getModWheelParam();
@@ -260,7 +272,9 @@ int main (int argc, char** argv)
         }
         const auto text = folder.getChildFile ("not audio.wav");
         text.replaceWithText ("hello");
+        const auto answering = SetTimer (nullptr, 0, 200, answerMessageBox);
         p.dropFile (text);
+        KillTimer (nullptr, answering);
         check (! p.hasCrashed(), "a file that isn't audio does no harm (" + p.getStatusText() + ")");
         editor.reset();
         pump (100);
