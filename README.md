@@ -57,6 +57,9 @@ off in the **...** menu.
 * **UI scale** in the **...** menu makes the FL plugins' windows larger, up to 200%. It changes when you restart your DAW.
   A few older plugins, such as GMS and Toxic Biohazard, keep their size.
 * Fruitcase Instrument: the **...** menu sets the pitch bend range (2 semitones unless you change it).
+* The mod wheel can move a knob of your choice in an FL instrument: move the knob, then pick it under **Mod wheel** in the **...** menu.
+* Fruity Granulizer, Fruity Slicer, Wave Traveller and 3x Osc (its custom shape) play your own samples: drop a WAV, AIFF, FLAC, OGG
+  or MP3 file on the window. The audio is saved in your DAW project; of files above 64 MB, only the path is.
 * Fruitcase Effect has a sidechain input: pick the source in your DAW first, then set the FL plugin's own sidechain field
   to 1. Pressure also needs its Detector menu set to "Sidechain".
 * Fruitcase Effect has three extra stereo outputs. Output 1, 2 or 3 in the FL plugin is "Output 2", "Output 3" or
@@ -80,7 +83,7 @@ Known limitations:
   plugins for people who never bought them. It says nothing about your licence, and FL Studio itself isn't affected.
 * The demo versions of some FL plugins (Sakura, Sawer, PoiZone, GMS, Morphine, Toxic Biohazard) don't take back a saved
   sound: when you reopen the project, they start with their default sound. That's a limit of the plugin's demo.
-* The mod wheel and other MIDI controllers only reach FL plugins that read MIDI themselves (Fruity LSD, Pitcher).
+* MIDI controllers other than the mod wheel only reach FL plugins that read MIDI themselves (Fruity LSD, Pitcher).
   For the others, map the controller to a Fruitcase parameter in your DAW, like "Link to controller" in FL.
 * Harmor and Harmless don't play notes on MIDI channel 16: as with note colour 16 in FL Studio, those notes set the filter
   cutoff instead. Channels 14 and 15 (in Harmor also 12 and 13) have special functions too. Use channel 1 for normal notes.
